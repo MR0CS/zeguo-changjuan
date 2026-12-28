@@ -348,6 +348,7 @@
       floodReg: [1, 1, 1, 1, 1],
       lakeExpanded: false,
       log: [],
+      history: [],
       metrics: {
         ratioSum: 0, ratioN: 0, popLost: 0, maxPop: origin.pop, famines: 0,
         breaches: 0, poldersBuilt: 0, restored: 0, floodYears: 0, droughtYears: 0,
@@ -853,12 +854,17 @@
     }
   };
 
-  function expandDongting(state) {
-    // 荆江壅水：洞庭湖滨最低的两块临湖之地（河滩、低地）没入湖中（聚落与田亩一并随波）
+  // 荆江壅水：洞庭湖滨最低的两块临湖之地（河滩、低地）——未淹没前先可作「现场」预告
+  function dongtingTargets(state) {
     const lakeCells = state.tiles.filter(t => t.region === 1 && t.terrain === 'W');
-    const cands = state.tiles.filter(t => t.region === 1 && !['W', 'R', 'T'].includes(t.terrain) &&
+    return state.tiles.filter(t => t.region === 1 && !['W', 'R', 'T'].includes(t.terrain) &&
         lakeCells.some(w => hexDistRC(w.r, w.c, t.r, t.c) === 1))
       .sort((a, b) => a.elev - b.elev).slice(0, 2);
+  }
+
+  function expandDongting(state) {
+    // 荆江壅水：洞庭湖滨最低的两块临湖之地（河滩、低地）没入湖中（聚落与田亩一并随波）
+    const cands = dongtingTargets(state);
     for (const t of cands) {
       t.terrain = 'W';
       t.elev = Math.min(t.elev, 6);
@@ -868,6 +874,18 @@
       pushLog(state, 'bad', `${tileLabel(t)}没入湖水，复成泽国。${hadS ? '聚落随波而逝。' : ''}`);
     }
     bump(state);
+  }
+
+  // 史事「现场」：相关的子区、将被波及的地片（供界面移镜、高亮与子区现况）
+  function eventScene(state, evId) {
+    if (evId === 'evjing') {
+      const tg = dongtingTargets(state);
+      return { regions: [0, 1], tiles: tg.map(t => t.id), targets: tg.map(t => t.id) };
+    }
+    if (evId === 'evpolder') return { regions: [2, 4], tiles: [], targets: [] };
+    const settled = [];
+    for (let r = 0; r < REGIONS.length; r++) if (state.tiles.some(t => t.region === r && t.settle > 0)) settled.push(r);
+    return { regions: settled.length ? settled : [0, 1, 2, 3, 4], tiles: [], targets: [] };
   }
 
   function eventForTurn(t) { return SCRIPTED[t] || null; }
@@ -1135,6 +1153,13 @@
     const tl = turnLabel(t);
     report.events.forEach(e => pushLog(state, (e.type === 'bounty' || e.type === 'migrants') ? 'good' : (e.type === 'flood' || e.type === 'drought' || e.type === 'famine' || e.type === 'plague' || e.type === 'locust') ? 'bad' : 'info', `${tl}｜${e.text}`));
     report.notes.forEach(n => { if (n.startsWith('时代更替') || n.includes('南渡')) pushLog(state, 'era', `${tl}｜${n}`); });
+    // 逐幕记录（终卷「过程回顾」用）：人口 / 余粮率 / 存留湿地 / 聚落 / 调查
+    const hist = state.history || (state.history = []);
+    hist.push({
+      t: t, pop: state.pop, ratio: +Math.min(ratio, 1.6).toFixed(3),
+      wet: wetlandCount(state), settle: state.tiles.filter(x => x.settle > 0).length, survey: surveySum(state)
+    });
+    if (hist.length > TURNS.length) hist.splice(0, hist.length - TURNS.length);
     report.logStart = state.log.length;
     return report;
   }
@@ -1187,7 +1212,7 @@
       regions: state.regions.map(r => ({ id: r.id, survey: r.survey })),
       pop: state.pop, gp: state.gp, gpMax: state.gpMax,
       mods: state.mods, buffs: state.buffs, floodReg: state.floodReg, lakeExpanded: state.lakeExpanded,
-      log: state.log, metrics: state.metrics
+      log: state.log, metrics: state.metrics, history: state.history || []
     });
   }
   function deserialize(json) {
@@ -1201,6 +1226,7 @@
         pop: d.pop, gp: d.gp, gpMax: d.gpMax,
         mods: Object.assign({ paddyDrought: 1, forageBonus: 1, dryDrought: 1, polderYield: 1, storageWeight: 1, riceBonus: 0, pondMult: 1, gpBonus: 0, settleDiscount: 0 }, d.mods), buffs: d.buffs,
         floodReg: d.floodReg, lakeExpanded: !!d.lakeExpanded, log: d.log || [], metrics: d.metrics,
+        history: Array.isArray(d.history) ? d.history : [],
         origin: originById(d.originId), _ver: 1
       };
       if (typeof d.rng === 'number') state._rng.setState(d.rng);
@@ -1220,7 +1246,7 @@
     RIVER_PATH, TRIBUTARIES, RIVER_NAMES, regionOf,
     createGame, analyzeTile, simulateTile, previewAct, canAct, act, canRegionAct, regionAct, serialize, deserialize, FLOOD_AMP_K,
     hexDistRC, nearestSettle, isOwned, isVisible, ownedIds, neighborTiles, radiusOf, SETTLE_RADIUS, SIGHT_EXTRA,
-    endTurn, finalScore, applyEvent, eventForTurn,
+    endTurn, finalScore, applyEvent, eventForTurn, eventScene, dongtingTargets,
     gpMaxOf, costOf, surveySum, settleSum, regionStats, storageOf, tileLabel, wetlandCount, projectedFood,
     droughtPressOn, userDroughtTol, floodExpo, RIVER_WEIGHT, storageLoss,
     turnLabel, yearLine, bigYear, climate, eraOf, adOf, originById

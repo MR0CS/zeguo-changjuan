@@ -119,6 +119,13 @@ const path = require('path');
   if (await page.locator('.modal.ending').count()) {
     await page.waitForTimeout(300);
     await page.screenshot({ path: 'shots/153-bot5-ending.png' });
+    await page.evaluate(() => { const m = document.querySelector('.modal.ending'); if (m) m.scrollTop = 560; });
+    await page.waitForTimeout(320);
+    await page.screenshot({ path: 'shots/207-bot5-ending-review.png' });
+    await page.evaluate(() => { const m = document.querySelector('.modal.ending'); if (m) m.scrollTop = m.scrollHeight; });
+    await page.waitForTimeout(320);
+    await page.screenshot({ path: 'shots/208-bot5-ending-gallery.png' });
+    await page.evaluate(() => { const m = document.querySelector('.modal.ending'); if (m) m.scrollTop = 0; });
     console.log('TITLE:', await page.locator('.end-title').innerText(), '|', await page.locator('.end-sub').innerText());
     console.log('SEAL:', (await page.locator('.seal').innerText()).replace(/\n/g, ' '));
     console.log('STATS:', await page.locator('.end-stats').innerText());

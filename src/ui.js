@@ -21,7 +21,9 @@
   let drag = null, pinch = null, saveTimer = 0;
   const pointers = new Map();
   const ZOOM_MAX = 2.6, MINI_W = 176;
-  let fx = [];                  // flood/drought flashes
+  let fx = [];                  // flood/drought flashes（含行动时的金色脉动圈 ring）
+  let floaters = [];            // 行动反馈飘字：{x,y,text,color,t0,big}
+  let sceneMark = null;         // 史事现场：{ regions:[], tiles:Set }（橙圈脉动高亮）
   let rafId = 0;
   let modalOpen = false;
   let lastRatio = null;
@@ -54,6 +56,73 @@
   }
   function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
   function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { if (G && !modalOpen) saveNow(); }, 200); }
+
+  // ------------------------------------------------------------ 手动存档槽（三处）· 导出 / 导入存档文件
+  const SLOTS_KEY = 'zeguo.changjuan.slots.v1';
+  function loadSlots() {
+    try {
+      const a = JSON.parse(localStorage.getItem(SLOTS_KEY) || '[]');
+      return [0, 1, 2].map(i => (Array.isArray(a) && a[i] && a[i].data) ? a[i] : null);
+    } catch (e) { return [null, null, null]; }
+  }
+  function saveSlots(slots) { try { localStorage.setItem(SLOTS_KEY, JSON.stringify([0, 1, 2].map(i => slots[i] || null))); } catch (e) {} }
+  function snapshotPayload() {
+    const c = cam ? { x: +cam.x.toFixed(1), y: +cam.y.toFixed(1), zoom: +cam.zoom.toFixed(4) } : null;
+    return { state: S.serialize(G), sel, lastRatio, cam: c };
+  }
+  function fmtSlotTime(ts) {
+    const d = new Date(ts), p = n => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function slotSub(s) {
+    return `${s.origin || '—'} · 第 ${Math.min(S.TURNS.length, (s.turn || 0) + 1)} 幕 · 人口 ${Number(s.pop || 0).toFixed(0)} 万 · 存于 ${fmtSlotTime(s.at)}`;
+  }
+  function saveToSlot(i) {
+    if (!G || G.ended) return;
+    const slots = loadSlots();
+    slots[i] = { at: Date.now(), turn: G.turn, pop: G.pop, origin: G.origin.name, data: snapshotPayload() };
+    saveSlots(slots);
+    toast(`已存入槽 ${i + 1}（第 ${Math.min(S.TURNS.length, G.turn + 1)} 幕）`);
+    if (document.querySelector('.modal.saves')) showSaves();
+  }
+  function readSlot(i) {
+    const s = loadSlots()[i];
+    if (!s || !s.data) return;
+    const st = S.deserialize(s.data.state);
+    if (!st || st.ended) { toast('此槽存档无法读取', true); return; }
+    if (document.querySelector('.modal')) closeModal();
+    resumeGame({ st, sel: s.data.sel, lastRatio: s.data.lastRatio, cam: s.data.cam });
+    toast(`已读槽 ${i + 1}：第 ${Math.min(S.TURNS.length, st.turn + 1)} 幕`);
+  }
+  function deleteSlot(i) {
+    const slots = loadSlots(); slots[i] = null; saveSlots(slots);
+    toast(`已清空槽 ${i + 1}`);
+    if (document.querySelector('.modal.saves')) showSaves();
+  }
+  function exportSave() {
+    if (!G) return;
+    const payload = snapshotPayload();
+    const out = Object.assign({ app: 'zeguo-changjuan', kind: 'save', v: 1, savedAt: new Date().toISOString(), turn: G.turn, origin: G.origin.name, pop: G.pop }, payload);
+    const blob = new Blob([JSON.stringify(out)], { type: 'application/json;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `泽国长卷-存档-第${Math.min(S.TURNS.length, G.turn + 1)}幕.json`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+    toast('已导出存档文件');
+  }
+  function importSaveFromText(txt) {
+    let o = null;
+    try { o = JSON.parse(txt); } catch (e) { o = null; }
+    if (!o || typeof o !== 'object') { toast('存档文件无法识别', true); return; }
+    const payload = (o.data && typeof o.data.state === 'string') ? o.data : (typeof o.state === 'string' ? o : null);
+    if (!payload) { toast('存档文件无法识别', true); return; }
+    const st = S.deserialize(payload.state);
+    if (!st || st.ended) { toast('存档文件无法读取（或版本不符）', true); return; }
+    if (document.querySelector('.modal')) closeModal();
+    resumeGame({ st, sel: payload.sel, lastRatio: payload.lastRatio, cam: payload.cam });
+    toast(`已导入存档：第 ${Math.min(S.TURNS.length, st.turn + 1)} 幕`);
+  }
 
   // ------------------------------------------------------------ 调色板
   const WILD_COL = { M: '#2b3731', H: '#36432f', P: '#3d4b37', D: '#2a433e', W: '#17485a', E: '#1f4a50', B: '#5a5a40' };
@@ -93,6 +162,46 @@
   }
   const pct = v => Math.round(v * 100) + '%';
   const f2 = v => (Math.round(v * 100) / 100).toFixed(2);
+
+  // ------------------------------------------------------------ 界面偏好：字号 / 音效（记在 localStorage，「更多」菜单里切换）
+  let fontLarge = false, soundOn = false, audioCtx = null;
+  try {
+    fontLarge = localStorage.getItem('zeguo.changjuan.font.v1') === '1';
+    soundOn = localStorage.getItem('zeguo.changjuan.sound.v1') === '1';
+  } catch (e) { /* 忽略隐私模式 */ }
+  function applyFont() { document.body.classList.toggle('font-lg', fontLarge); }
+  function refreshMenu() {
+    const fv = $('#hmFontVal'), sv = $('#hmSoundVal');
+    if (fv) fv.textContent = fontLarge ? '大号' : '标准';
+    if (sv) sv.textContent = soundOn ? '开' : '关';
+  }
+  // 轻量 WebAudio 提示音（默认关；全部由振荡器合成，无外部音频文件）
+  function sfx(kind) {
+    if (!soundOn) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const t0 = audioCtx.currentTime;
+      const beep = (freq, dur, type, gain, delay) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        const at = t0 + (delay || 0);
+        o.type = type || 'sine'; o.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(gain, at + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(at); o.stop(at + dur + 0.03);
+      };
+      if (kind === 'act') beep(520, 0.09, 'sine', 0.05);
+      else if (kind === 'low') beep(270, 0.16, 'sine', 0.045);
+      else if (kind === 'good') { beep(660, 0.1, 'sine', 0.045); beep(880, 0.15, 'sine', 0.04, 0.09); }
+      else if (kind === 'bad') { beep(170, 0.3, 'triangle', 0.07); beep(118, 0.36, 'sine', 0.05, 0.07); }
+      else if (kind === 'event') { beep(587, 0.14, 'sine', 0.045); beep(880, 0.22, 'sine', 0.04, 0.13); }
+      else if (kind === 'end') { beep(440, 0.1, 'sine', 0.045); beep(587, 0.12, 'sine', 0.045, 0.1); beep(740, 0.2, 'sine', 0.04, 0.21); }
+    } catch (e) { /* 忽略音频异常 */ }
+  }
 
   // 风险视图：荒地 / 湿地按「若垦为水田」估算三险
   function riskOf(t) {
@@ -345,21 +454,74 @@
       ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.6; ctx.stroke();
     }
 
-    // 8. 闪烁特效（灾情）
+    // 7.5 史事现场：将受波及的地片以橙圈脉动标出（画在迷雾之上，未探明处亦能看见其位置）
+    if (sceneMark && sceneMark.tiles && sceneMark.tiles.size) {
+      const nowS = performance.now();
+      const pulse = 0.5 + 0.5 * Math.sin(nowS / 260);
+      for (const id of sceneMark.tiles) {
+        const t = G.tiles[id];
+        if (!t) continue;
+        ctx.save();
+        hexPath(t.x, t.y, R - 1.5);
+        ctx.fillStyle = `rgba(240,150,70,${(0.14 + 0.10 * pulse).toFixed(3)})`;
+        ctx.fill();
+        ctx.strokeStyle = `rgba(246,178,96,${(0.62 + 0.38 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 3 / cam.zoom + 0.8;
+        ctx.setLineDash([5 / cam.zoom + 2, 3.4 / cam.zoom + 1.2]);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 8. 闪烁特效（灾情 / 行动脉动圈）
     const now = performance.now();
     for (let i = fx.length - 1; i >= 0; i--) {
       const f0 = fx[i];
-      const k = 1 - (now - f0.t0) / 1500;
+      const k = 1 - (now - f0.t0) / (f0.ring ? 760 : 1500);
       if (k <= 0) { fx.splice(i, 1); continue; }
       const t = G.tiles[f0.id];
       if (!t) continue;
       ctx.save();
-      hexPath(t.x, t.y, R);
-      ctx.fillStyle = f0.color.replace('A', (0.62 * k * f0.k).toFixed(3));
-      ctx.fill();
-      ctx.strokeStyle = f0.color.replace('A', (0.85 * k).toFixed(3));
-      ctx.lineWidth = 2; ctx.stroke();
+      if (f0.ring) {
+        // 行动即时反馈：一圈向外扩散又收拢的金色脉动
+        const rr = R + 3 + (1 - k) * 9;
+        hexPath(t.x, t.y, rr);
+        ctx.fillStyle = f0.color.replace('A', (0.20 * k * f0.k).toFixed(3));
+        ctx.fill();
+        ctx.strokeStyle = f0.color.replace('A', (0.95 * k).toFixed(3));
+        ctx.lineWidth = 2.6 + (1 - k) * 1.6;
+        ctx.stroke();
+      } else {
+        hexPath(t.x, t.y, R);
+        ctx.fillStyle = f0.color.replace('A', (0.62 * k * f0.k).toFixed(3));
+        ctx.fill();
+        ctx.strokeStyle = f0.color.replace('A', (0.85 * k).toFixed(3));
+        ctx.lineWidth = 2; ctx.stroke();
+      }
       ctx.restore();
+    }
+
+    // 9. 行动反馈飘字（屏幕坐标，不随缩放变形）
+    if (floaters.length) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const nowF = performance.now();
+      for (let i = floaters.length - 1; i >= 0; i--) {
+        const f = floaters[i];
+        const k = (nowF - f.t0) / 1250;
+        if (k >= 1) { floaters.splice(i, 1); continue; }
+        const ease = 1 - Math.pow(1 - k, 2.2);
+        const sx = (f.x - cam.x) * z + W / 2, sy = (f.y - cam.y) * z + H / 2 - 10 - ease * 36;
+        const a = k < 0.12 ? k / 0.12 : 1 - Math.pow((k - 0.12) / 0.88, 2.4);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, a));
+        ctx.font = `${f.big ? '700 15px' : '600 12.5px'} "Noto Serif SC","SimSun",serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3.6; ctx.strokeStyle = 'rgba(4,10,8,0.88)';
+        ctx.strokeText(f.text, sx, sy);
+        ctx.fillStyle = f.color || '#f0c76d';
+        ctx.fillText(f.text, sx, sy);
+        ctx.restore();
+      }
     }
 
     updateMinimap();
@@ -755,7 +917,16 @@
       const a = S.analyzeTile(G, t);
       const rk = riskOf(t);
       const lake = t.lakeId && S.LAKE_CELLS[t.lakeId] ? ' · ' + S.LAKE_CELLS[t.lakeId].name : '';
-      html = `<b>${S.REGIONS[t.region].name} · ${S.TERRAIN_NAMES[t.terrain]}${lake}</b><br><span class="t-sub">${S.USE_NAMES[t.use]}　岁入 <b style="font-family:var(--serif)">${f2(a.y)}</b></span><br><span class="t-risk">${rk.approx ? '若垦为水田：' : ''}洪 <em>${pct(rk.r.hR)}</em>　涝 <em>${pct(rk.r.hW)}</em>　旱 <em>${pct(rk.r.hD)}</em></span>`;
+      html = `<b>${S.REGIONS[t.region].name} · ${S.TERRAIN_NAMES[t.terrain]}${lake}</b><br><span class="t-sub">${S.USE_NAMES[t.use]}　岁入 <b style="font-family:var(--serif)">${f2(a.y)}</b></span>`;
+      // 荒地不事生产：顺手给出「若垦为…约产几何」的预告（山野、湖荡不可直垦，不预告）
+      if (t.use === 'wild' && ['P', 'D', 'E', 'B'].includes(t.terrain)) {
+        const pv = S.analyzeTile(G, S.simulateTile(t, 'paddy'));
+        html += `<br><span class="t-sub">若垦为水田约 <b style="font-family:var(--serif);color:#d7e6c0">${f2(pv.y)}</b> 粮/岁（潜力 ${f2(pv.pot)}）</span>`;
+      } else if (t.use === 'wild' && t.terrain === 'H') {
+        const pv = S.analyzeTile(G, S.simulateTile(t, 'dry'));
+        html += `<br><span class="t-sub">丘陵不可种稻：若垦为旱地约 <b style="font-family:var(--serif);color:#d7e6c0">${f2(pv.y)}</b> 粮/岁</span>`;
+      }
+      html += `<br><span class="t-risk">${rk.approx ? '若垦为水田：' : ''}洪 <em>${pct(rk.r.hR)}</em>　涝 <em>${pct(rk.r.hW)}</em>　旱 <em>${pct(rk.r.hD)}</em></span>`;
     }
     tip.innerHTML = html;
     tip.style.display = 'block';
@@ -771,7 +942,9 @@
     if (!geo || !G) return;
     const el = $('#minimap');
     if (!el) return;
-    const w = MINI_W, h = Math.round(MINI_W * geo.mapH / geo.mapW);
+    // 宽度随 CSS 而定（桌面 176px、窄屏 112px），高度按地图比例算出
+    const cw = Math.round(el.getBoundingClientRect().width) || MINI_W;
+    const w = cw, h = Math.round(cw * geo.mapH / geo.mapW);
     el.style.height = h + 'px';
     const dpr = 2;
     el.width = w * dpr; el.height = h * dpr;
@@ -897,7 +1070,12 @@
         const id = tileAt(e.clientX, e.clientY);
         if (id >= 0) {
           if (!S.isVisible(G, G.tiles[id])) toast('云雾未开：须在聚落视野之内方可探明', true);
-          else { sel = id; renderAll(); }
+          else {
+            sel = id;
+            // 窄屏底部抽屉若已收起，点选地片后自动展开
+            if (document.body.classList.contains('sheet-min') && window.matchMedia('(max-width: 820px)').matches) document.body.classList.remove('sheet-min');
+            renderAll();
+          }
         }
       }
       if (drag && drag.moved) scheduleSave();
@@ -1276,12 +1454,20 @@
     if (undoStack.length) undoParts.push(`<button data-undo title="撤销上一笔行动（Ctrl+Z）">↶ 撤销上一步</button><span>${undoStack[undoStack.length - 1].label}</span>`);
     if (lastTurnSnap && !G.ended) undoParts.push('<button data-turnundo title="回到上一幕结算之前，重新安排上一幕">↶ 回退上幕</button>');
     const undoHtml = (!G.ended && undoParts.length) ? `<div class="undo-bar">${undoParts.join('')}</div>` : '';
-    side.innerHTML = firstStepsHtml() + undoHtml + ((sel < 0 || !G.tiles[sel]) ? buildOverviewSide() : buildTileSide(G.tiles[sel]));
+    const min = document.body.classList.contains('sheet-min');
+    const handle = `<button id="sideHandle" type="button" title="展开 / 收起地片面版"><i></i><span>${min ? '展开地片与行动 ▴' : '收起地片面版 ▾'}</span></button>`;
+    side.innerHTML = handle + '<div class="side-body">' + firstStepsHtml() + undoHtml + ((sel < 0 || !G.tiles[sel]) ? buildOverviewSide() : buildTileSide(G.tiles[sel])) + '</div>';
     side.scrollTop = keepScroll;
     sideShownSel = sel;
   }
 
+  // 聚落被毁 / 湖区变迁后，原选中的地片可能已落回迷雾：此时回到总览，不再显示旧地情
+  function ensureSelValid() {
+    if (G && sel >= 0 && (!G.tiles[sel] || !S.isVisible(G, G.tiles[sel]))) sel = -1;
+  }
+
   function renderAll() {
+    ensureSelValid();
     renderHUD();
     renderSide();
     if (G) renderLegend();
@@ -1304,13 +1490,40 @@
     undoStack.push({ state: S.serialize(G), sel, lastRatio, label });
     if (undoStack.length > 8) undoStack.shift();
   }
+  // 行动即时反馈：地格金色脉动圈 + 飘字（岁入增减或所成之事）
+  function addPulse(tile, color, k) {
+    if (!tile) return;
+    fx.push({ id: tile.id, k: k || 0.9, color: color || 'rgba(244,212,137,A)', t0: performance.now(), ring: true });
+    startFxLoop();
+  }
+  function addFloater(tile, text, color, big) {
+    if (!tile) return;
+    floaters.push({ x: tile.x, y: tile.y - 6, text, color: color || '#f0c76d', t0: performance.now(), big: !!big });
+    if (floaters.length > 6) floaters.shift();
+    startFxLoop();
+  }
   function doAct(id) {
     if (!G || sel < 0) return;
     const tile = G.tiles[sel];
+    const a0 = S.analyzeTile(G, tile);
+    const wasBreached = !!tile.breached;
     snapshotUndo(`「${S.ACTIONS[id].label}」· ${S.tileLabel(tile)}`);
     const res = S.act(G, tile, id);
     if (!res.ok) { undoStack.pop(); toast(res.msg, true); return; }
     lastTurnSnap = null;
+    const a1 = S.analyzeTile(G, tile);
+    const d = a1.y - a0.y;
+    let ftext = '', fcol = '#f0c76d';
+    if (id === 'paddy' || id === 'dry' || id === 'forage' || id === 'polder' || id === 'restore') {
+      ftext = Math.abs(d) >= 0.005 ? `岁入 ${d > 0 ? '+' : ''}${d.toFixed(2)}` : '岁入不变';
+      if (d < -0.005) fcol = '#e7a58f';
+    } else if (id === 'dike') ftext = wasBreached ? '堵口复堤' : `堤防 ${Math.round(tile.dike)}`;
+    else if (id === 'pond') ftext = '陂塘已成';
+    else if (id === 'settle') ftext = `升格 ${'ⅠⅡⅢ'.charAt(clamp(tile.settle - 1, 0, 2))} 级`;
+    else if (id === 'found') ftext = '立邑 · 新邑';
+    addPulse(tile, fcol === '#f0c76d' ? 'rgba(244,212,137,A)' : 'rgba(224,122,95,A)', 0.95);
+    addFloater(tile, ftext, fcol, true);
+    sfx(id === 'restore' ? 'low' : 'act');
     toast(res.msg);
     renderAll();
   }
@@ -1320,6 +1533,14 @@
     const res = S.regionAct(G, reg, id);
     if (!res.ok) { undoStack.pop(); toast(res.msg, true); return; }
     lastTurnSnap = null;
+    const towns = G.tiles.filter(t => t.region === reg && t.settle > 0);
+    const label = id === 'survey' ? `调查 ${'ⅠⅡ'.charAt(clamp(G.regions[reg].survey - 1, 0, 1))} 级` : '岁修 · 堤 +26';
+    const spots = towns.length ? towns.slice(0, 3) : G.tiles.filter(t => t.region === reg && (t.dike > 0 || t.breached)).slice(0, 3);
+    if (spots.length) {
+      addFloater(spots[0], label, '#f0c76d', true);
+      spots.forEach(t => addPulse(t, 'rgba(244,212,137,A)', 0.85));
+    }
+    sfx('act');
     toast(res.msg);
     renderAll();
   }
@@ -1328,7 +1549,7 @@
     const snap = undoStack.pop();
     const st = S.deserialize(snap.state);
     if (!st) { toast('撤销失败', true); return; }
-    G = st; sel = snap.sel; lastRatio = snap.lastRatio; hover = -1;
+    G = st; sel = snap.sel; lastRatio = snap.lastRatio; hover = -1; fx = []; floaters = [];
     toast(`已撤销：${snap.label}`);
     renderAll();
   }
@@ -1343,8 +1564,8 @@
     sel = (snap.sel != null && G.tiles[snap.sel]) ? snap.sel : -1;
     lastRatio = (snap.lastRatio === undefined ? null : snap.lastRatio);
     undoStack = (snap.undoStack || []).slice();
-    hover = -1; fx = [];
-    if (modalOpen) { modalOpen = false; $('#modalRoot').classList.remove('show'); $('#modalRoot').innerHTML = ''; }
+    hover = -1; fx = []; floaters = [];
+    if (modalOpen) { modalOpen = false; $('#modalRoot').className = ''; $('#modalRoot').innerHTML = ''; }
     renderAll();
     toast(`已回退至第 ${Math.min(G.turn + 1, S.TURNS.length)} 幕`);
   }
@@ -1352,6 +1573,7 @@
   $('#side').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.id === 'sideHandle') { document.body.classList.toggle('sheet-min'); renderSide(); return; }
     if (b.dataset.fshide !== undefined) { firstStepsHidden = true; renderSide(); return; }
     if (b.dataset.undo !== undefined) { doUndo(); return; }
     if (b.dataset.turnundo !== undefined) { doTurnUndo(); return; }
@@ -1367,13 +1589,17 @@
     { id: 'survey', name: '文录' },
     { id: 'mod', name: '圩迹' }
   ];
+  function setLayer(id) {
+    if (!LAYERS.some(l => l.id === id)) return;
+    layer = id;
+    document.querySelectorAll('.layer-btn').forEach(x => x.classList.toggle('on', x.dataset.layer === layer));
+    renderLegend(); draw();
+  }
   function buildLayerBar() {
     $('#layerBar').innerHTML = LAYERS.map(l => `<button class="layer-btn ${l.id === layer ? 'on' : ''}" data-layer="${l.id}">${l.name}</button>`).join('');
     $('#layerBar').addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      layer = b.dataset.layer;
-      document.querySelectorAll('.layer-btn').forEach(x => x.classList.toggle('on', x.dataset.layer === layer));
-      renderLegend(); draw();
+      setLayer(b.dataset.layer);
     });
   }
   // 图例收展状态：记在 localStorage，跨卷、跨刷新保留
@@ -1422,18 +1648,23 @@
   }
 
   // ------------------------------------------------------------ 弹窗
-  function openModal(html) {
+  // rootCls 可给遮罩层加类（如 'scene'：史事弹窗让出地图一半、露出「现场」）
+  function openModal(html, rootCls) {
     modalOpen = true;
     hideHudTip();
+    // 让焦点回到页面本身，Enter 才会走弹窗默认钮（「再想想」/「关闭」），而不是再次触发刚点过的按钮
+    try { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); } catch (e) { /* 忽略 */ }
     const mr = $('#modalRoot');
     mr.innerHTML = html;
-    mr.classList.add('show');
+    mr.className = 'show' + (rootCls ? ' ' + rootCls : '');
     renderHUD();
   }
   function closeModal() {
     modalOpen = false;
-    $('#modalRoot').classList.remove('show');
-    $('#modalRoot').innerHTML = '';
+    sceneMark = null;
+    const mr = $('#modalRoot');
+    mr.className = '';
+    mr.innerHTML = '';
     renderHUD();
   }
 
@@ -1475,20 +1706,72 @@
     if (repUndoBtn) repUndoBtn.addEventListener('click', doTurnUndo);
   }
 
+  // 史事「现场」：把镜头移到相关子区；有将被波及的地片则以橙圈标出
+  function focusEventScene(sc) {
+    if (!geo || !cam || !G) return;
+    const targetIds = (sc.targets || []).slice();
+    let pts = targetIds.map(id => G.tiles[id]).filter(Boolean);
+    if (!pts.length && sc.regions && sc.regions.length) {
+      const regSet = new Set(sc.regions);
+      pts = G.tiles.filter(t => regSet.has(t.region) && S.isOwned(G, t));
+      if (!pts.length) pts = G.tiles.filter(t => regSet.has(t.region));
+    }
+    if (!pts.length) return;
+    const cx = pts.reduce((s, t) => s + t.x, 0) / pts.length;
+    const cy = pts.reduce((s, t) => s + t.y, 0) / pts.length;
+    cam.zoom = clamp(Math.max(cam.zoom, 0.95), zoomMin(), 1.4);
+    cam.x = cx; cam.y = cy;
+    // 弹窗落在下方：把现场挪到画面上半部，免得被弹窗遮住
+    cam.y += (geo.H * (geo.W < 820 ? 0.2 : 0.13)) / cam.zoom;
+    clampCam(cam);
+    draw(); updateMinimap();
+  }
   function showEvent(ev) {
     lastTurnSnap = null;
+    const sc = (S.eventScene && S.eventScene(G, ev.id)) || { regions: [], tiles: [], targets: [] };
+    sceneMark = { regions: sc.regions || [], tiles: new Set([].concat(sc.tiles || [], sc.targets || [])), targets: new Set(sc.targets || []) };
+    focusEventScene(sc);
+    startFxLoop();
+    sfx('event');
+    // 子区现况：让玩家看清「我在此区有多少田、多少邑」
+    const stats = S.regionStats(G);
+    const regChips = (sc.regions || []).map(r => {
+      const s = stats[r];
+      if (!s || !s.settled) return `<span class="sc-reg off"><b>${S.REGIONS[r].name}</b>尚未入此区立邑，其地待探</span>`;
+      const townsN = G.tiles.filter(t => t.region === r && t.settle > 0).length;
+      const ownedN = G.tiles.filter(t => t.region === r && S.isOwned(G, t)).length;
+      return `<span class="sc-reg"><b>${S.REGIONS[r].name}</b>辖域 ${ownedN} 格 · 田 ${s.farmed} 处 · 邑 ${townsN} 处 · 岁入 ${s.yield.toFixed(1)} · ${s.dikes ? '堤均 ' + Math.round(s.dikeCond) : '尚无堤堰'}</span>`;
+    }).join('');
+    let warnHtml = '';
+    if (ev.id === 'evjing' && sc.targets && sc.targets.length) {
+      const tg = sc.targets.map(id => G.tiles[id]).filter(Boolean);
+      const cnt = {};
+      tg.forEach(t => { const nm = `${S.REGIONS[t.region].short}·${S.TERRAIN_NAMES[t.terrain]}`; cnt[nm] = (cnt[nm] || 0) + 1; });
+      const names = Object.keys(cnt).map(k => cnt[k] > 1 ? `${k} ×${cnt[k]}` : k).join('、');
+      const inSight = tg.filter(t => S.isVisible(G, t)).length;
+      const inUse = tg.filter(t => t.settle > 0 || ['paddy', 'dry', 'polder', 'forage'].includes(t.use)).length;
+      warnHtml = `<div class="sc-warn">若行「舍南保北」，洞庭湖滨最低的 <b>${tg.length}</b> 格——${names}——将没入湖中：图中已用虚线橙圈标出（${inSight} 格在你的视野之内）${inUse ? `；其中 ${inUse} 格已有田庐，将一并随波` : ''}。</div>`;
+    }
     const opts = ev.options.map((o, i) => `<button class="opt" data-opt="${i}"><b>${o.label}</b><span>${o.effect}</span></button>`).join('');
     openModal(`
       <div class="modal event">
         <div class="m-kicker">${ev.kicker}</div>
         <h2 class="m-title">${ev.title}</h2>
         <p class="m-body">${ev.body}</p>
+        <div class="sc-box"><div class="sc-title">现 场</div><div class="sc-regs">${regChips}</div>${warnHtml}</div>
         ${opts}
-      </div>`);
+      </div>`, 'scene');
     document.querySelectorAll('.modal .opt').forEach(b => b.addEventListener('click', () => {
       const idx = +b.dataset.opt;
+      // 「舍南保北」：把即将没入湖中的地片记下，选后以水蓝闪光示警
+      const lost = (ev.id === 'evjing' && idx === 0 && sceneMark) ? [...sceneMark.targets] : [];
       const res = S.applyEvent(G, ev.id, idx);
       closeModal();
+      if (lost.length) {
+        const now = performance.now();
+        lost.forEach(id => fx.push({ id, k: 1, color: 'rgba(110,205,235,A)', t0: now }));
+        startFxLoop();
+      }
       if (res.ok) toast(res.msg);
       renderAll();
     }));
@@ -1519,12 +1802,115 @@
     return parts.join('');
   }
 
+  // ------------------------------------------------------------ 终卷：过程回顾 × 品题图鉴
+  const ENDING_LIST = [
+    ['鱼米之乡 · 泽国永续', '生民足而永续足'],
+    ['圩田帝国 · 水患危城', '生民足而永续不足'],
+    ['富庶水乡 · 史笔未书', '生民足而文录疏'],
+    ['泽畔小邦 · 与水共生', '生民不足而永续足'],
+    ['淤沙故道 · 长卷残章', '生民与永续俱蹙'],
+    ['水乡岁晚 · 半卷长歌', '其余诸卷']
+  ];
+  const GALLERY_KEY = 'zeguo.changjuan.gallery.v1';
+  function loadGallery() {
+    try { const a = JSON.parse(localStorage.getItem(GALLERY_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function addGallery(title) {
+    const list = loadGallery();
+    if (list.indexOf(title) < 0) { list.push(title); try { localStorage.setItem(GALLERY_KEY, JSON.stringify(list)); } catch (e) { /* 忽略 */ } }
+    return list;
+  }
+  // 终卷「关键事件」：史事、重大灾变（决口 / 毁邑 / 没入湖 / 废圩）、时代更替、丰年
+  function keyMoments() {
+    const logs = G.log || [];
+    const picked = [], seen = new Set();
+    const add = (l, tag) => { if (l && !seen.has(l)) { seen.add(l); picked.push({ l, tag }); } };
+    logs.filter(l => l.kind === 'event').forEach(l => add(l, 'event'));
+    logs.filter(l => l.kind === 'bad' && /决口|毁于|没入湖|废弃|决口边缘/.test(l.text)).slice(0, 3).forEach(l => add(l, 'bad'));
+    const bads = logs.filter(l => l.kind === 'bad' && !seen.has(l));
+    if (bads.length) { add(bads[0], 'bad'); if (bads.length > 1) add(bads[bads.length - 1], 'bad'); }
+    const eras = logs.filter(l => l.kind === 'era'); if (eras.length) add(eras[eras.length - 1], 'era');
+    const goods = logs.filter(l => l.kind === 'good' && !seen.has(l)); if (goods.length) add(goods[Math.floor(goods.length / 2)], 'good');
+    picked.sort((a, b) => (a.l.turn || 0) - (b.l.turn || 0));
+    return picked.slice(0, 6);
+  }
+  // 小折线图：人口（金，面积+线）、余粮率（青，60%–130%，红点=低于 97%）、存留湿地（绿柱）
+  function drawEndChart(hist) {
+    const cv = $('#endChart');
+    if (!cv || !hist || hist.length < 2) return;
+    const box = cv.parentElement;
+    const W = Math.max(260, Math.round(box.clientWidth - 2));
+    const H = 166;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    const c = cv.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, W, H);
+    const padL = 34, padR = 10, padT = 10, padB = 20;
+    const iw = W - padL - padR, ih = H - padT - padB;
+    const n = hist.length;
+    const xAt = i => padL + (n <= 1 ? iw / 2 : iw * i / (n - 1));
+    const maxPop = Math.max(10, ...hist.map(h => h.pop || 0)) * 1.08;
+    const yPop = v => padT + ih * (1 - clamp((v || 0) / maxPop, 0, 1));
+    const yRatio = r => padT + ih * (1 - clamp(((r || 1) - 0.6) / 0.7, 0, 1));
+    const maxWet = Math.max(50, ...hist.map(h => h.wet || 0)) + 4;
+    // 存留湿地：底部半透明绿柱
+    c.fillStyle = 'rgba(143,190,114,.24)';
+    const bw = Math.max(2, iw / n * 0.56);
+    hist.forEach((h, i) => { const hh = ih * 0.93 * clamp((h.wet || 0) / maxWet, 0, 1); c.fillRect(xAt(i) - bw / 2, padT + ih - hh, bw, hh); });
+    // 网格与 100% 余粮线
+    c.lineWidth = 1; c.strokeStyle = 'rgba(46,70,59,.6)'; c.setLineDash([3, 4]);
+    for (let g = 0; g <= 2; g++) { const y = padT + ih * g / 2; c.beginPath(); c.moveTo(padL, y); c.lineTo(W - padR, y); c.stroke(); }
+    c.strokeStyle = 'rgba(92,191,211,.4)'; c.beginPath(); c.moveTo(padL, yRatio(1)); c.lineTo(W - padR, yRatio(1)); c.stroke();
+    c.setLineDash([]);
+    // 人口：面积 + 折线
+    c.beginPath();
+    hist.forEach((h, i) => { const x = xAt(i), y = yPop(h.pop); if (i === 0) c.moveTo(x, y); else c.lineTo(x, y); });
+    c.lineTo(xAt(n - 1), padT + ih); c.lineTo(xAt(0), padT + ih); c.closePath();
+    const grad = c.createLinearGradient(0, padT, 0, padT + ih);
+    grad.addColorStop(0, 'rgba(240,199,109,.34)'); grad.addColorStop(1, 'rgba(240,199,109,.03)');
+    c.fillStyle = grad; c.fill();
+    c.beginPath();
+    hist.forEach((h, i) => { const x = xAt(i), y = yPop(h.pop); if (i === 0) c.moveTo(x, y); else c.lineTo(x, y); });
+    c.strokeStyle = '#f0c76d'; c.lineWidth = 2; c.lineJoin = 'round'; c.stroke();
+    // 余粮率折线；低于 97% 的回合点红点
+    c.beginPath();
+    hist.forEach((h, i) => { const x = xAt(i), y = yRatio(h.ratio); if (i === 0) c.moveTo(x, y); else c.lineTo(x, y); });
+    c.strokeStyle = '#5cbfd3'; c.lineWidth = 1.7; c.lineJoin = 'round'; c.stroke();
+    hist.forEach((h, i) => {
+      if ((h.ratio || 1) < 0.97) { c.beginPath(); c.arc(xAt(i), yRatio(h.ratio), 2.4, 0, TAU); c.fillStyle = '#e07a5f'; c.fill(); }
+    });
+    // 刻度文字
+    c.font = '10px "Microsoft YaHei","PingFang SC",sans-serif';
+    c.fillStyle = 'rgba(148,167,156,.85)'; c.textBaseline = 'middle';
+    c.textAlign = 'right'; c.fillText(String(Math.round(maxPop)), padL - 5, padT + 2); c.fillText('0', padL - 5, padT + ih);
+    c.textAlign = 'left'; c.fillStyle = 'rgba(92,191,211,.92)';
+    c.strokeStyle = 'rgba(7,14,12,.92)'; c.lineWidth = 3;
+    c.strokeText('100%', W - padR - 34, yRatio(1) - 8); c.fillText('100%', W - padR - 34, yRatio(1) - 8);
+    c.fillStyle = 'rgba(148,167,156,.85)'; c.textAlign = 'center'; c.textBaseline = 'top';
+    c.fillText('第 1 幕', padL + 14, padT + ih + 6);
+    const midI = Math.floor((n - 1) / 2);
+    c.fillText('第 ' + (hist[midI].t + 1) + ' 幕', xAt(midI), padT + ih + 6);
+    c.fillText('第 ' + (hist[n - 1].t + 1) + ' 幕', W - padR - 18, padT + ih + 6);
+  }
+
   function showEnding(f) {
     lastFinal = f;
     G.ended = true;
     clearSave();
+    sfx(f.grade === '甲' || f.grade === '乙' ? 'good' : 'end');
     const reached = G.tiles.filter(t => t.settle > 0).length;
     const wetlands = f.wetlandTiles;
+    // 品题图鉴：记入 localStorage，集满六种
+    const gallery = addGallery(f.title);
+    const gotCount = ENDING_LIST.filter(e => gallery.indexOf(e[0]) >= 0).length;
+    const galleryHtml = ENDING_LIST.map(([name, cond]) => {
+      const got = gallery.indexOf(name) >= 0;
+      return `<div class="eg-item${got ? ' got' : ''}${name === f.title ? ' cur' : ''}" title="${cond}"><b>${name}</b><span>${got ? cond : '尚未得见 · ' + cond}</span></div>`;
+    }).join('');
+    const hist = Array.isArray(G.history) ? G.history : [];
+    const keysHtml = keyMoments().map(m => `<div class="er-key ${m.tag}">${m.l.text}</div>`).join('');
     openModal(`
       <div class="modal ending">
         <div class="seal">${f.grade}<small>终评</small></div>
@@ -1538,12 +1924,23 @@
           <div class="metric"><span>文 录</span><b>${f.research}</b><em>五区调查 ${S.surveySum(G)} / 10 级</em></div>
         </div>
         <div class="end-stats">圩垸 ${f.metrics.poldersBuilt} 座 · 决口 ${f.metrics.breaches} 次 · 还湖 ${f.metrics.restored} 处 · 灾伤人口 ${f.metrics.popLost.toFixed(0)} 万 · 饥岁 ${f.metrics.famines} 次 · 综合 ${f.overall} 分</div>
+        <div class="end-review">
+          <div class="er-title">过 程 回 顾<em>三十幕 · 人口 / 余粮 / 湿地</em></div>
+          <div class="er-chart-box">${hist.length >= 2 ? '<canvas id="endChart"></canvas>' : '<div class="er-none">本卷逐幕记录不全（旧版存档），略去曲线。</div>'}</div>
+          ${hist.length >= 2 ? '<div class="er-legend"><span><i class="lg-pop"></i>人口（万）</span><span><i class="lg-ratio"></i>余粮率（%，红点 = 低于 97%）</span><span><i class="lg-wet"></i>存留湿地（格）</span></div>' : ''}
+          <div class="er-keys">${keysHtml || '<div class="er-none">此卷平平无事，未留下值得特书之笔。</div>'}</div>
+        </div>
+        <div class="end-gallery">
+          <div class="er-title">品 题 图 鉴<em>已集 ${gotCount} / ${ENDING_LIST.length} · 六种品题，各有其卷</em></div>
+          <div class="eg-grid">${galleryHtml}</div>
+        </div>
         <div class="end-actions">
           ${lastTurnSnap ? '<button class="btn-ghost2" id="btnEndUndo" title="回到最后一幕结算之前，再看看">↶ 回退最后一幕</button>' : ''}
           <button class="btn-ghost2" id="btnExport">导出《流域志》</button>
           <button class="btn-main" id="btnAgain">再启一卷</button>
         </div>
       </div>`);
+    if (hist.length >= 2) setTimeout(() => drawEndChart(hist), 30);
     $('#btnAgain').addEventListener('click', () => { closeModal(); showStart(); });
     $('#btnExport').addEventListener('click', exportChronicle);
     const eu = $('#btnEndUndo');
@@ -1628,8 +2025,8 @@
             <li><em>看地图</em>：按住地图拖动平移，滚轮缩放（以鼠标所在处为锚）；键盘 <span class="kbd">+</span> / <span class="kbd">−</span> 缩放、<span class="kbd">0</span> 看全图；右下 <span class="kbd">＋</span> <span class="kbd">－</span> <span class="kbd">全</span> 按钮亦可；缩略图显示全图、迷雾与当前视野框，点击或拖动即跳转视角。</li>
             <li><em>四层视图</em>：左上「地貌 / 水险 / 文录 / 圩迹」。「水险」层色带<em>拉伸至 0–50%</em>（0 / 10% / 20% / 30% / 40% / 50%+ 刻度），五成以上一律深红；图例并实时显示当前蓄洪损失与洪水放大倍数。</li>
             <li><em>图例可折叠</em>：地图右上「图例 ▾」点一下便收成小小的「图例 ▸」，把地图让出来；收展状态自动记住。</li>
-            <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；「城邑」列出诸邑并可直接跳转；底栏「史录」查看全卷编年。</li>
-            <li><em>按键</em>：<span class="kbd">Enter</span> 演进 / 弹窗默认钮（余力确认框默认「再想想」）；<span class="kbd">Esc</span> 关闭帮助、确认、编年、城邑；<span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销上一步；<span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> 缩放与全图。</li>
+            <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」可切 <em>字号（标准 / 大号）</em> 与 <em>音效（关 / 开）</em>；底栏「史录」查看全卷编年。</li>
+            <li><em>按键</em>：<span class="kbd">1</span>–<span class="kbd">4</span> 切 地貌 / 水险 / 文录 / 圩迹；<span class="kbd">H</span> 或 <span class="kbd">?</span> 开玩法；<span class="kbd">Enter</span> 演进 / 弹窗默认钮（余力确认框默认「再想想」）；<span class="kbd">Esc</span> 关闭帮助、确认、编年、城邑、存档；<span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销上一步；<span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> 缩放与全图。窄屏（手机）时侧栏改为底部抽屉，点把手可收起 / 展开。</li>
           </ul>
         </section>
         <section class="help-sec" id="hsec-turn">
@@ -1637,7 +2034,7 @@
           <ul>
             <li><em>点选行事</em>：点选已探明的地片 → 在右侧查看<em>岁入</em>与<em>洪 / 涝 / 旱</em>三险，消耗<em>治理力</em>行事；点错了可按 <span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 或侧栏「↶ 撤销上一步」回退（每幕内有效）。</li>
             <li><em>演进</em>：点底部「演进 · 下一幕」（或按 <span class="kbd">Enter</span>），结算岁入、户口、天时与灾伤，进入下一幕。三十幕之中只有六次真正的<em>时代更替</em>，届时结算卡会以金框标出；平日点的都是「下一幕」。</li>
-            <li><em>史事</em>：每逢关键年代，会有史事请你在两条道路间抉择。</li>
+            <li><em>史事</em>：每逢关键年代，会有史事请你在两条道路间抉择。弹窗会先把镜头带到<em>现场</em>——相关子区的辖域、田亩、邑数与岁入列在「现场」栏里；若某一选择会淹没地块（如「舍南保北」），将受波及的地片会以<em>虚线橙圈</em>标出。</li>
             <li><em>预计余粮</em>：顶栏「余粮」显示本幕<em>预计</em>余粮率（数字前标「预」），由当前辖域田亩的期望岁入算出；结算后以实收为准。低于 97% 时底栏预警「恐闹饥荒」。</li>
             <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；底栏「史录」查编年；顶栏「城邑」列出诸邑。</li>
             <li><em>起步清单</em>：头三幕侧栏上方有一张「起步三事」小清单——垦一块田、做一次调查、演进到下一幕；做完一项勾一项，三项皆成即自动消失，也可点「收起」。</li>
@@ -1665,6 +2062,7 @@
           <ul>
             <li><em>生民</em>（人口，占四成；850 万满分）、<em>永续</em>（占三成：平均余粮 45% + 安危 30%〔灾伤、决口、蓄洪损失〕 + 存留湿地 25%）、<em>文录</em>（五区调查，占三成；10 级满分）。</li>
             <li>只求人口而不顾水与记载，或许能得「圩田帝国」或「富庶水乡·史笔未书」；人少而水安、泽存，则为「泽畔小邦」；城邑屡毁、人丁凋零，则成「淤沙故道」或「水乡岁晚」。</li>
+            <li><em>过程回顾与图鉴</em>：终卷附三十幕的<em>人口 / 余粮率 / 存留湿地</em>曲线与至多六条关键事件；下方「品题图鉴」点亮已得品题（六种，记于本机），未得者列出条件留待再启一卷。</li>
           </ul>
         </section>
       </div>
@@ -1783,6 +2181,46 @@
     }));
   }
 
+  // ------------------------------------------------------------ 存档 · 读档（手动三槽 + 导出 / 导入）
+  function showSaves() {
+    if (!G) return;
+    const slots = loadSlots();
+    const rows = [0, 1, 2].map(i => {
+      const s = slots[i];
+      if (s) {
+        return `<div class="sv-row" data-slot="${i}">
+          <div class="sv-info"><b>槽 ${i + 1}</b><span>${slotSub(s)}</span></div>
+          <div class="sv-btns">
+            <button class="sv-btn gold" data-svread="${i}">读取</button>
+            <button class="sv-btn" data-svwrite="${i}">覆盖存入</button>
+            <button class="sv-btn danger" data-svdel="${i}">删除</button>
+          </div></div>`;
+      }
+      return `<div class="sv-row" data-slot="${i}">
+        <div class="sv-info"><b>槽 ${i + 1}</b><span>空槽 · 可把当前第 ${Math.min(S.TURNS.length, G.turn + 1)} 幕存入此处</span></div>
+        <div class="sv-btns"><button class="sv-btn gold" data-svwrite="${i}">存入此槽</button></div></div>`;
+    }).join('');
+    openModal(`
+      <div class="modal saves">
+        <div class="m-kicker">存 档 与 读 档</div>
+        <h2 class="m-title">手动存档</h2>
+        <div class="chron-sub">自动存档：${G.origin.name} · 第 ${Math.min(S.TURNS.length, G.turn + 1)} 幕 · 人口 ${G.pop.toFixed(1)} 万（每次行动自动写入，仅此一份）</div>
+        ${rows}
+        <div class="sv-io">
+          <button class="sv-btn" id="svExport">导出存档文件</button>
+          <button class="sv-btn" id="svImport">导入存档文件…</button>
+        </div>
+        <div class="sv-note">手动槽最多三处，与自动存档互不影响；导出文件可备份，也可在另一台设备的封面「导入存档文件」续玩。读档或导入后，回到所存那一幕的治理力与全部地片状态。</div>
+        <div class="m-actions"><button class="btn-ghost2" id="savesClose">关闭</button></div>
+      </div>`);
+    $('#savesClose').addEventListener('click', closeModal);
+    $('#svExport').addEventListener('click', exportSave);
+    $('#svImport').addEventListener('click', () => { const fi = $('#fileImport'); if (fi) fi.click(); });
+    document.querySelectorAll('.modal.saves [data-svwrite]').forEach(b => b.addEventListener('click', () => saveToSlot(+b.dataset.svwrite)));
+    document.querySelectorAll('.modal.saves [data-svread]').forEach(b => b.addEventListener('click', () => readSlot(+b.dataset.svread)));
+    document.querySelectorAll('.modal.saves [data-svdel]').forEach(b => b.addEventListener('click', () => deleteSlot(+b.dataset.svdel)));
+  }
+
   // ------------------------------------------------------------ 回合推进
   function showEndConfirm() {
     const pf = S.projectedFood(G);
@@ -1813,6 +2251,7 @@
     lastTurnSnap = snap;
     lastRatio = rep.ratio;
     G.lastReport = rep;
+    sfx((rep.deaths > 0.05 || (rep.events || []).some(e => e.breach > 0)) ? 'bad' : 'end');
     // 灾情闪烁
     if (rep.flash && rep.flash.length) {
       const now = performance.now();
@@ -1826,6 +2265,7 @@
       }
       startFxLoop();
     }
+    floaters = [];
     renderAll();
     showReport(rep);
   }
@@ -1834,7 +2274,7 @@
     const step = () => {
       rafId = 0;
       if (G) draw();
-      if (fx.length) { rafId = requestAnimationFrame(step); }
+      if (fx.length || floaters.length || sceneMark) { rafId = requestAnimationFrame(step); }
     };
     rafId = requestAnimationFrame(step);
   }
@@ -1842,10 +2282,11 @@
   // ------------------------------------------------------------ 开始界面
   function showStart() {
     document.body.classList.add('starting');
-    G = null; sel = -1; hover = -1; fx = []; lastRatio = null; lastFinal = null; chosenOrigin = null; lastTurnSnap = null; lastReport = null; sideShownSel = -2; firstStepsHidden = false;
+    G = null; sel = -1; hover = -1; fx = []; floaters = []; sceneMark = null; lastRatio = null; lastFinal = null; chosenOrigin = null; lastTurnSnap = null; lastReport = null; sideShownSel = -2; firstStepsHidden = false;
     cam = null; mini = null; drag = null; pinch = null; pointers.clear();
     hideHudTip();
     const sv = loadSave();
+    const slotBtns = loadSlots().map((s, i) => s ? `<button type="button" class="btn-slot" data-startslot="${i}">读档 · 槽 ${i + 1} · ${s.origin || ''} · 第 ${Math.min(S.TURNS.length, (s.turn || 0) + 1)} 幕 · 人口 ${Number(s.pop || 0).toFixed(0)} 万</button>` : '').join('');
     const cards = S.ORIGINS.map(o => `
       <div class="origin" data-origin="${o.id}">
         <div class="o-ico">${o.id === 'rice' ? '禾' : o.id === 'forage' ? '渔' : '粟'}</div>
@@ -1866,6 +2307,7 @@
           <button class="big" id="btnStart" disabled>落笔开卷</button>
         </div>
         ${sv ? `<div class="continue-row"><button class="btn-continue" id="btnContinue">继续上卷 · 第 ${Math.min(sv.st.turn + 1, S.TURNS.length)} 幕 · 人口 ${sv.st.pop.toFixed(0)} 万（${sv.st.origin.name}）</button></div>` : ''}
+        <div class="start-slots"><div class="slot-row">${slotBtns}<button type="button" class="btn-slot" id="btnImportStart" title="从导出的存档文件续玩">导入存档文件…</button></div></div>
         <div class="start-note">核心机制：水文约束（洪 · 涝 · 旱） × 人类改造（田 · 堤 · 塘 · 圩） × 跨期反馈（蓄洪减少、堤防失修、聚落兴废）<br>每卷出生点随机 · 聚落辖域之内方可开垦 · 唯有聚落视野能揭开迷雾<br>18×24 共 432 格 · 长江与十条支流占格 · 两岸河滩沃土而多洪<br>拖动平移 · 滚轮缩放 · 右下缩略图看全图</div>
       </div>`;
     $('#start').classList.remove('hide');
@@ -1884,7 +2326,10 @@
     });
     const cbtn = $('#btnContinue');
     if (cbtn && sv) cbtn.addEventListener('click', () => resumeGame(sv));
-    $('#modalRoot').classList.remove('show');
+    document.querySelectorAll('#start [data-startslot]').forEach(b => b.addEventListener('click', () => readSlot(+b.dataset.startslot)));
+    const ib = $('#btnImportStart');
+    if (ib) ib.addEventListener('click', () => { const fi = $('#fileImport'); if (fi) fi.click(); });
+    $('#modalRoot').className = '';
     $('#modalRoot').innerHTML = '';
     modalOpen = false;
     computeGeo();
@@ -1895,7 +2340,8 @@
     document.body.classList.remove('starting');
     undoStack = []; lastTurnSnap = null; lastReport = null; firstStepsHidden = false;
     G = sv.st; sel = (sv.sel != null && G.tiles[sv.sel]) ? sv.sel : -1; hover = -1;
-    lastRatio = (sv.lastRatio === undefined ? null : sv.lastRatio); lastFinal = null; fx = []; layer = 'terrain';
+    lastRatio = (sv.lastRatio === undefined ? null : sv.lastRatio); lastFinal = null; fx = []; floaters = []; sceneMark = null; layer = 'terrain';
+    document.body.classList.remove('sheet-min');
     $('#start').classList.add('hide');
     computeGeo();
     cam = null;
@@ -1921,7 +2367,8 @@
     clearSave();
     undoStack = []; lastTurnSnap = null; lastReport = null; firstStepsHidden = false;
     G = S.createGame(originId, (Date.now() % 2147483647) || 20261228);
-    sel = -1; hover = -1; layer = 'terrain'; fx = []; lastRatio = null; lastFinal = null;
+    sel = -1; hover = -1; layer = 'terrain'; fx = []; floaters = []; sceneMark = null; lastRatio = null; lastFinal = null;
+    document.body.classList.remove('sheet-min');
     // 默认选中落邑之地
     const sp = G.tiles.find(t => t.settle > 0);
     if (sp) sel = sp.id;
@@ -1940,6 +2387,8 @@
 
   // ------------------------------------------------------------ 事件绑定 & 启动
   function bind() {
+    applyFont();
+    refreshMenu();
     buildLayerBar();
     renderLegend();
     bindHudTips();
@@ -1948,18 +2397,50 @@
     $('#btnHelp').addEventListener('click', () => { if (!$('#start').classList.contains('hide')) return; showHelp(); });
     $('#btnTowns').addEventListener('click', () => { if (!$('#start').classList.contains('hide')) return; showTowns(); });
     $('#btnChronicle').addEventListener('click', () => { if (!$('#start').classList.contains('hide')) return; showChronicle(); });
+    $('#btnSaves').addEventListener('click', () => { if (!$('#start').classList.contains('hide')) return; showSaves(); });
+    // 「更多」菜单：字号 / 音效
+    const menu = $('#hudMenu');
+    $('#btnMore').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; });
+    document.addEventListener('click', e => { if (menu && !menu.hidden && !e.target.closest('#hudMenu') && !e.target.closest('#btnMore')) menu.hidden = true; });
+    $('#hmFont').addEventListener('click', () => {
+      fontLarge = !fontLarge;
+      try { localStorage.setItem('zeguo.changjuan.font.v1', fontLarge ? '1' : '0'); } catch (e) { /* 忽略 */ }
+      applyFont(); refreshMenu();
+    });
+    $('#hmSound').addEventListener('click', () => {
+      soundOn = !soundOn;
+      try { localStorage.setItem('zeguo.changjuan.sound.v1', soundOn ? '1' : '0'); } catch (e) { /* 忽略 */ }
+      refreshMenu();
+      if (soundOn) sfx('act');
+    });
+    // 存档文件导入（隐藏的 file input，封面与存档弹窗共用）
+    const fi = $('#fileImport');
+    if (fi) fi.addEventListener('change', () => {
+      const f = fi.files && fi.files[0]; if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => { importSaveFromText(String(rd.result || '')); fi.value = ''; };
+      rd.onerror = () => { toast('读取存档文件失败', true); fi.value = ''; };
+      rd.readAsText(f);
+    });
     $('#ticker').addEventListener('click', e => {
       if (!e.target.closest('#warnBtn') || !G) return;
       const danger = G.tiles.filter(t => t.use === 'polder' && (t.breached || t.dike < 22))
         .sort((a, b) => (a.breached ? 0 : a.dike) - (b.breached ? 0 : b.dike));
       if (danger.length) { sel = danger[0].id; ensureVisible(G.tiles[sel]); renderAll(); }
     });
+    // 重开：自定义确认弹窗（不再用浏览器原生 confirm）
     $('#btnRestart').addEventListener('click', () => {
-      if (!G) return;
-      if (!confirm('重开一卷？当前进度将不保存。')) return;
-      closeModal();
-      clearSave();
-      showStart();
+      if (!G || modalOpen) return;
+      if (G.ended) { closeModal(); clearSave(); showStart(); return; }
+      openModal(`
+        <div class="modal confirm">
+          <div class="m-kicker">重 开 一 卷</div>
+          <h2 class="m-title">重开一卷？</h2>
+          <p class="m-body">当前进度将不再保留——自动存档会被清去； <b>手动存档槽</b> 不受影响。若想留住这一卷，可先到顶栏「存档」里存入某个槽位，或「导出存档文件」。</p>
+          <div class="m-actions"><button class="btn-ghost2" id="endCancel">再想想</button><button class="btn-main" id="restartGo">重开新卷</button></div>
+        </div>`);
+      $('#endCancel').addEventListener('click', closeModal);
+      $('#restartGo').addEventListener('click', () => { closeModal(); clearSave(); showStart(); });
     });
     $('#zoomIn').addEventListener('click', () => zoomCenter(1.28));
     $('#zoomOut').addEventListener('click', () => zoomCenter(1 / 1.28));
@@ -1976,8 +2457,11 @@
       else drawStartBackdrop();
     });
     window.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && modalOpen) {
-        if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns')) { e.preventDefault(); closeModal(); return; }
+      if (e.key === 'Escape') {
+        if (menu && !menu.hidden) { menu.hidden = true; return; }
+        if (modalOpen) {
+          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves')) { e.preventDefault(); closeModal(); return; }
+        }
       }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
         if (!modalOpen && G && undoStack.length) { e.preventDefault(); doUndo(); }
@@ -1986,12 +2470,14 @@
       if (e.key === 'Enter' && document.activeElement === document.body) {
         if (modalOpen) {
           const cf = document.querySelector('.modal.confirm');
-          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose');
+          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose');
           if (b) { e.preventDefault(); b.click(); }
         } else if (G && !G.ended) { e.preventDefault(); endTurn(); }
       }
       if (!modalOpen && G && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomCenter(1.25); }
+        if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') { e.preventDefault(); setLayer(LAYERS[+e.key - 1].id); }
+        else if (e.key === 'h' || e.key === 'H' || e.key === '?') { if ($('#start').classList.contains('hide')) { e.preventDefault(); showHelp(); } }
+        else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomCenter(1.25); }
         else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomCenter(1 / 1.25); }
         else if (e.key === '0') { e.preventDefault(); fitAll(); }
       }
@@ -2036,6 +2522,9 @@
   showStart();
   window.__ZEGUO__ = {
     get state() { return G; }, get layer() { return layer; }, get cam() { return cam; }, get geo() { return geo; },
+    get floaters() { return floaters.length; }, get pulses() { return fx.filter(f => f.ring).length; },
+    get sceneTiles() { return sceneMark ? [...sceneMark.tiles] : []; },
+    get modalCls() { return $('#modalRoot').className; },
     screenOf(id) {
       const t = G && G.tiles[id]; if (!t || !geo || !cam) return null;
       const r = cvs.getBoundingClientRect();
