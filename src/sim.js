@@ -11,7 +11,7 @@
   const HEXW = Math.sqrt(3) * SIZE;       // 58.89 px
   const ROWSTEP = 1.5 * SIZE;             // 51 px
   const POP_NEED = 0.12;                  // 每万人每回合口粮
-  const GMAX = 0.11;                      // 百年增长系数
+  const GMAX = 0.40;                      // 百年增长系数
   const FLOOD_AMP_K = 0.04;               // 每单位蓄洪损失抬升洪水的系数
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -79,6 +79,8 @@
     wusong: [[14, 23], [13, 23], [12, 23]]
   };
   const RIVER_NAMES = { chang: '长江干流', han: '汉水', yuan: '沅水', zi: '资水', xiang: '湘江', xiu: '修水', gan: '赣江', fu: '抚河', xin: '信江', qingyi: '青弋江', wusong: '吴淞江' };
+  // 各河的洪泛权重：长江干流 1.0，汉水次之，大支流 0.7 上下，小支流 0.3–0.5；仅用于洪险（proxRiver 仍按水缘均等）
+  const RIVER_WEIGHT = { chang: 1.0, han: 0.85, yuan: 0.70, xiang: 0.70, gan: 0.70, zi: 0.50, xiu: 0.45, fu: 0.50, xin: 0.50, qingyi: 0.45, wusong: 0.30 };
 
   const LAKE_CELLS = {
     dongting: { name: '洞庭湖', cells: [[11, 5], [11, 6], [11, 7], [12, 4], [12, 5], [12, 6], [12, 7], [12, 8], [13, 5], [13, 6], [13, 7], [13, 8], [14, 6], [14, 7]], labelAt: [6.05, 12.2] },
@@ -105,9 +107,9 @@
   const TERRAIN_NAMES = { M: '山地', H: '丘陵', P: '冲积平原', D: '低洼湖沼地', W: '湖泊湿地', E: '河口三角洲', B: '河滩地', R: '大江河道', T: '支流河道' };
 
   const USE = {
-    wild: { name: '荒芜', base: 0.03 },
-    river: { name: '江河水道', base: 0.20 },
-    wetland: { name: '湖沼湿地', base: 0.22 },
+    wild: { name: '荒芜', base: 0.00 },
+    river: { name: '江河水道', base: 0.06 },
+    wetland: { name: '湖沼湿地', base: 0.09 },
     forage: { name: '渔猎采集', base: 0.42 },
     paddy: { name: '水田', base: 1.20 },
     dry: { name: '旱地', base: 0.76 },
@@ -185,13 +187,15 @@
   const WET_PRESS = [1.06, 1.06, 1.02, 0.96, 0.96, 0.92, 0.90, 0.88, 0.86, 0.84, 0.82, 0.82,
     0.86, 0.86, 0.88, 0.88, 0.90, 0.90, 0.92, 0.92, 0.94, 0.94, 0.96, 0.96,
     0.98, 1.00, 1.00, 1.02, 1.02, 1.04];
-  const SEA = [0.95, 0.90, 0.82, 0.74, 0.66, 0.58, 0.48, 0.38, 0.28, 0.20, 0.16, 0.15];
+  // 海面（相对今日）：冰后期海侵自 10,000 BP 起回升，至 7,000 BP 前后接近今位，此后大体稳定。
+  // 它影响的是三角洲与滨海低地的海潮/咸潮顶托之险。
+  const SEA = [0.55, 0.68, 0.80, 0.90, 0.97, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00];
 
   function climate(t) {
     const fp = FLOOD_PRESS[t], dp = DROUGHT_PRESS[t], wp = WET_PRESS[t];
     return {
       floodPress: fp, droughtPress: dp, wetPress: wp,
-      sea: t < SEA.length ? SEA[t] : 0.14,
+      sea: t < SEA.length ? SEA[t] : 1.00,
       pFlood: clamp(0.12 + 0.32 * (fp - 0.70), 0.05, 0.34),
       pDrought: clamp(0.04 + 0.20 * dp, 0.03, 0.2)
     };
@@ -218,15 +222,15 @@
 
   // ------------------------------------------------------------------ 行动
   const ACTIONS = {
-    found: { id: 'found', label: '立邑建聚落', cost: 3, group: '聚落', icon: '邑', desc: '在聚落视野之内、辖域之外的荒地上另立新邑（一级）。新邑自成一辖域：周围 1 格可开垦，2 格之内可探明；日后可升格以扩辖域。' },
+    found: { id: 'found', label: '立邑建聚落', cost: 3, group: '聚落', icon: '邑', desc: '在聚落视野之内、辖域之外的荒地或田亩上另立新邑（一级）。新邑自成一辖域：周围 1 格可开垦，2 格之内可探明；日后可升格以扩辖域。' },
     paddy: { id: 'paddy', label: '垦为水田', cost: 2, group: '垦殖', icon: '禾', desc: '引水种稻，岁入最厚。喜水亦畏水：近水才得丰稔，洪涝则损；旱时需陂塘。' },
     dry: { id: 'dry', label: '垦为旱地', cost: 2, group: '垦殖', icon: '粟', desc: '种粟、麦、麻。耐旱怕涝，宜岗地高处；产出仅为水田之六成。' },
     forage: { id: 'forage', label: '林泽渔采', cost: 1, group: '垦殖', icon: '渔', desc: '渔猎采集。岁入微薄，却旱涝保收，可作荒年之备。' },
     polder: { id: 'polder', label: '围圩为田', cost: 4, group: '垦殖', icon: '圩', desc: '筑堤、排水，把湖滨洼地围成圩田（湖田）。岁入远胜寻常水田，但堤防每年失修，须岁修；且每围一圩，流域蓄洪之水便少一分，洪水为之增高。' },
     dike: { id: 'dike', label: '筑堤 / 加固', cost: 2, group: '水利', icon: '堤', desc: '御洪护田。堤高则洪险递减；无人岁修则逐年颓圮——堤在，田安；堤溃，圩没。' },
     pond: { id: 'pond', label: '开凿陂塘', cost: 2, group: '水利', icon: '塘', desc: '蓄水抗旱。大降干旱损失，离河湖稍远的水田尤赖此塘。' },
-    settle: { id: 'settle', label: '升格聚落', cost: 2, group: '聚落', icon: '城', desc: '扩建本地聚落一级（最高三级）：辖域与视野各外扩一圈，并每级 +0.35 治理力、本地岁入 +5%。若毁于洪水，则前功尽弃。' },
-    restore: { id: 'restore', label: '退田还湖', cost: 1, group: '垦殖', icon: '泽', desc: '废堤毁堰，还地于水。岁入归零，却恢复蓄洪之量，压低全流域洪势；聚落随之迁离。' }
+    settle: { id: 'settle', label: '升格聚落', cost: 2, group: '聚落', icon: '城', desc: '扩建本地聚落一级（最高三级）：辖域与视野各外扩一圈，本地岁入 +5%；聚落共前 10 级每级 +0.35 治理力（至多 +3.5）。若毁于洪水，则前功尽弃。' },
+    restore: { id: 'restore', label: '退田还湖', cost: 1, group: '垦殖', icon: '泽', desc: '废堤毁堰，还地于水。岁入归零，却恢复蓄洪之量、压低全流域洪势，并增添存留湿地（永续之评）；聚落所在之地不可还湖。' }
   };
 
   // ------------------------------------------------------------------ 聚落辖域、视野与战争迷雾
@@ -262,7 +266,7 @@
     for (const k of Object.keys(TRIBUTARIES)) for (const [r, c] of TRIBUTARIES[k]) riverOwner[r + ',' + c] = k;
 
     const riverCells = [];
-    Object.keys(riverOwner).forEach(k => { const [r, c] = k.split(',').map(Number); if (r >= 0 && r < ROWS && c >= 0 && c < COLS) riverCells.push({ r, c }); });
+    Object.keys(riverOwner).forEach(k => { const [r, c] = k.split(',').map(Number); if (r >= 0 && r < ROWS && c >= 0 && c < COLS) riverCells.push({ r, c, k: riverOwner[k] }); });
     const lakeCells = [], lakeCellKey = {};
     Object.keys(LAKE_CELLS).forEach(k => LAKE_CELLS[k].cells.forEach(([r, c]) => { lakeCells.push({ r, c, k }); lakeCellKey[r + ',' + c] = k; }));
 
@@ -272,6 +276,14 @@
         const terra = TERR[r][c];
         let dRiver = 99;
         for (const rc of riverCells) { const d = hexDistRC(r, c, rc.r, rc.c); if (d < dRiver) dRiver = d; }
+        // 洪泛水缘：按河川规模加权（干流 1.0、大支流 0.7、小支流 0.3–0.5），衰减同 proxRiver
+        let floodProx = 0;
+        for (const rc of riverCells) {
+          const d = hexDistRC(r, c, rc.r, rc.c);
+          const w = RIVER_WEIGHT[rc.k] || 0.5;
+          const v = d === 0 ? w : w * 0.95 * Math.pow(0.68, d - 1);
+          if (v > floodProx) floodProx = v;
+        }
         let terrain = terra;
         // 河滩地：紧邻河道的冲积平原 / 低洼地
         if (dRiver === 1 && (terra === 'P' || terra === 'D')) terrain = 'B';
@@ -304,9 +316,9 @@
         const use = terrain === 'W' ? 'wetland' : (terrain === 'R' || terrain === 'T') ? 'river' : 'wild';
         tiles.push({
           id: tiles.length, r, c, x, y, region, terrain, lakeId, river: riverKey, elev: +elev.toFixed(1),
-          proxRiver: +proxRiver.toFixed(3), proxLake: +proxLake.toFixed(3),
+          proxRiver: +proxRiver.toFixed(3), proxLake: +proxLake.toFixed(3), floodProx: +floodProx.toFixed(3),
           dRiver, dLake, trait, use,
-          pond: false, dike: 0, settle: 0, breached: false, breachTurn: -1,
+          pond: false, dike: 0, settle: 0, breached: false, breachTurn: -1, restored: false,
           lastAct: null
         });
       }
@@ -419,6 +431,8 @@
     return s;
   }
 
+  function storageLoss(state) { return storageOf(state) * (state.mods.storageWeight || 1); }
+
   function turnIdx(state) { return Math.min(state.turn, TURNS.length - 1); }
 
   function ctxOf(state) {
@@ -427,12 +441,34 @@
     const ti = turnIdx(state);
     const ctx = {
       storage,
-      floodAmp: 1 + FLOOD_AMP_K * storage * state.mods.storageWeight,
+      floodAmp: 1 + FLOOD_AMP_K * storage * (state.mods.storageWeight || 1),
       clim: climate(ti),
       era: ERAS[eraOf(TURN_STARTS[ti])]
     };
     state._ctx = ctx; state._ctxVer = state._ver;
     return ctx;
+  }
+
+  // 旱损压力系数（与雨量、近水、陂塘、泥炭土性有关）——常年期望与实发旱灾共用
+  function droughtPressOn(state, tile) {
+    const waBase = Math.min(1, Math.max(tile.proxRiver, tile.proxLake));
+    let f = clamp(0.62 - 0.50 * waBase - 0.30 * (state.mods.pondMult || 1) * (tile.pond ? 1 : 0), 0.06, 0.65);
+    if (tile.trait === 'peat') f *= 0.8;
+    return f;
+  }
+  // 各类利用方式对干旱的耐受系数（含起源差异、史事 buff 与陂塘之护）
+  function userDroughtTol(state, tile) {
+    let tol = DROUGHT_TOL[tile.use] || 0;
+    if (tile.use === 'paddy') tol *= state.mods.paddyDrought * (state.buffs.paddyShield > 0 ? 0.5 : 1);
+    if (tile.use === 'dry') tol *= state.mods.dryDrought;
+    return tol;
+  }
+  // 洪水暴露度（0–1）：河川洪泛（按河道大小）+ 湖面高水 + 低洼地滞水 + 海潮
+  function floodExpo(state, tile, clim) {
+    const low = clamp01((100 - tile.elev) / 100);
+    const coast = clamp01((tile.c - (COLS - 4)) / 3);
+    const fp = tile.floodProx !== undefined ? tile.floodProx : tile.proxRiver;
+    return clamp01(fp * (0.30 + 0.70 * low) + 0.45 * tile.proxLake * low + 0.30 * low + coast * clim.sea * 0.5);
   }
 
   function analyzeTile(state, tile) {
@@ -475,7 +511,7 @@
 
     // 洪：河道漫溢 + 湖泊高水 + 海潮
     const freg = state.floodReg[tile.region];
-    let hRiver = proxR * (0.10 + 0.46 * low) * clim.floodPress * ctx.floodAmp * freg;
+    let hRiver = (tile.floodProx !== undefined ? tile.floodProx : proxR) * (0.10 + 0.46 * low) * clim.floodPress * ctx.floodAmp * freg;
     const coast = clamp01((tile.c - (COLS - 4)) / 3);
     hRiver += coast * clim.sea * 0.38 * low * freg;
     const mit = 0.8 * dike;
@@ -487,13 +523,8 @@
     const tolW = (use === 'polder' && tile.dike < 30) ? 0.8 : WLOG_TOL[use];
     const hW = hW0 * tolW;
 
-    // 旱
-    let hD0 = clim.droughtPress * clamp(0.62 - 0.50 * waBase - 0.30 * (state.mods.pondMult || 1) * pond, 0.06, 0.65);
-    if (tile.trait === 'peat') hD0 *= 0.8;
-    let tolD = DROUGHT_TOL[use];
-    if (use === 'paddy') tolD *= state.mods.paddyDrought * (state.buffs.paddyShield > 0 ? 0.5 : 1);
-    if (use === 'dry') tolD *= state.mods.dryDrought * (state.buffs.paddyShield > 0 ? 0.5 : 1);
-    const hD = hD0 * tolD;
+    // 旱（与实发旱灾共用同一套旱损系数）
+    const hD = clim.droughtPress * droughtPressOn(state, tile) * userDroughtTol(state, tile);
 
     let h = clamp01(hR + hW + hD);
     if (use === 'polder' && (tile.breached || tile.dike <= 0)) h = Math.max(h, 0.86);
@@ -531,10 +562,14 @@
   }
 
   function surveySum(state) { return state.regions.reduce((s, r) => s + r.survey, 0); }
+  // 生态湿地 = 现存所有湿地（天然湖荡 + 退田还湖 + 决口成泽）。天然湖荡 43 格仅约两成（(w-40)/15）；
+  // 围圩占湖则减、退田还湖则增。40 格以下为 0 分，55 格及以上满分。
+  function wetlandCount(state) { return state.tiles.reduce((n, t) => n + (t.use === 'wetland' ? 1 : 0), 0); }
   function settleSum(state) { return state.tiles.reduce((s, t) => s + t.settle, 0); }
   function gpMaxOf(state) {
     const era = ERAS[eraOf(TURN_STARTS[Math.min(state.turn, TURNS.length - 1)])];
-    return Math.floor(era.base + (state.mods.gpBonus || 0) + 0.35 * settleSum(state) + 0.2 * surveySum(state) + 0.4);
+    // 聚落之治力只计前 10 级（+3.5 封顶）：疆域既广，朝廷精力有限，新增小邑不再增益；调查另计各级 +0.2。
+    return Math.floor(era.base + (state.mods.gpBonus || 0) + 0.35 * Math.min(10, settleSum(state)) + 0.2 * surveySum(state) + 0.4);
   }
   function regionStats(state) {
     const out = REGIONS.map(r => ({ id: r.id, name: r.name, short: r.short, tiles: 0, owned: 0, farmed: 0, yield: 0, pop: 0, dikes: 0, dikeCond: 0, survey: state.regions[r.id].survey, settled: false }));
@@ -573,7 +608,7 @@
 
     switch (id) {
       case 'found':
-        need(use === 'wild' || use === 'forage', '只宜在荒地或渔采之地上立邑');
+        need(['wild', 'forage', 'paddy', 'dry'].includes(use), '只宜在荒地、田亩或渔采地上立邑（圩田除外）');
         need(terr !== 'M' && terr !== 'W' && terr !== 'R' && terr !== 'T', '山地、湖荡与江河水道不可立邑');
         need(isVisible(state, tile), '云雾未开，不可立邑');
         need(!isOwned(state, tile), '此处已在聚落辖域之内，无须另立新邑');
@@ -583,7 +618,7 @@
         need(use !== 'paddy', '已是水田');
         need(use !== 'polder', '圩田欲改水田，须先退田还湖');
         need(terr !== 'M', '山地不可开垦');
-        need(use !== 'wetland' || terr === 'W', '水面不可直接种稻');
+        need(terr !== 'W', '湖面不可直接垦稻：须待「帝国水利」时围圩成田，或任其成泽');
         break;
       case 'dry':
         need(use !== 'dry', '已是旱地');
@@ -685,7 +720,7 @@
         msg = `${label}聚落升格至 ${tile.settle} 级：辖域与视野各外扩一圈。`;
         break;
       case 'restore':
-        tile.use = 'wetland'; tile.dike = 0; tile.pond = false; tile.breached = false;
+        tile.use = 'wetland'; tile.dike = 0; tile.pond = false; tile.breached = false; tile.restored = true;
         state.metrics.restored++;
         msg = `${label}退田还湖，复为芦荡；蓄洪之量稍复。`;
         break;
@@ -761,7 +796,7 @@
       title: '旱魃与城邑的黄昏',
       body: '延续数百年的干旱席卷流域。曾经筑城立邦的古国在洪水与旱魃的交替中动摇，良渚式的玉琮沉入泥土。今年的旱情将格外酷烈——是全力保稻，还是散粮留人？',
       options: [
-        { label: '凿塘汲水，全力保稻', effect: '本回合水田旱损 −45%，渔采产出 +15%', msg: '族人凿井汲水，力保稻田。', apply(s) { s.buffs.paddyShield = Math.max(s.buffs.paddyShield, 1); s.buffs.forage = Math.max(s.buffs.forage, 1); } },
+        { label: '凿塘汲水，全力保稻', effect: '本回合水田旱损 −50%，渔采产出 +30%', msg: '族人凿井汲水，力保稻田。', apply(s) { s.buffs.paddyShield = Math.max(s.buffs.paddyShield, 1); s.buffs.forage = Math.max(s.buffs.forage, 1); } },
         { label: '散粟赈饥，留人存社', effect: '本回合人口损失 −50%，未来 2 回合渔采产出 +30%', msg: '首领开窖散粟，流民得以存活。', apply(s) { s.buffs.mortShield = Math.max(s.buffs.mortShield, 1); s.buffs.forage = Math.max(s.buffs.forage, 2); } }
       ]
     },
@@ -779,7 +814,7 @@
       title: '铁器、陂塘与屯田',
       body: '铁农具与牛耕渐行于江淮之间，国家编户齐民，劝农之令下达乡里。官府的力气，是花在沟洫陂塘之上，还是先用来把百姓编成户籍？',
       options: [
-        { label: '修陂塘，广灌溉', effect: '陂塘抗旱之力 +40%（每座陂塘减免更多旱损）', msg: '郡县督修陂塘，蓄水之利遍及田塍。', apply(s) { s.mods.pondMult *= 1.4; } },
+        { label: '修陂塘，广灌溉', effect: '陂塘抗旱之力 +40%，且水田旱损永久 −25%', msg: '郡县督修陂塘，蓄水之利遍及田塍。', apply(s) { s.mods.pondMult *= 1.4; s.mods.paddyDrought *= 0.75; } },
         { label: '置屯田，设农官', effect: '治理力永久 +1 / 幕', msg: '农都尉巡行阡陌，垦田之政有条不紊。', apply(s) { s.mods.gpBonus += 1; } }
       ]
     },
@@ -876,20 +911,19 @@
 
     // 2. 洪水（同幕若已发洪水，则不再叠加旱灾；只冲本邑辖域内的地片）
     let hadFlood = false;
-    const floodW = REGIONS.map((rg, i) => ownedTiles.filter(x => x.region === i && !['M', 'H', 'R', 'T'].includes(x.terrain)).length);
+    const floodW = REGIONS.map((rg, i) => ownedTiles.filter(x => x.region === i && !['M', 'H', 'R', 'T'].includes(x.terrain)).reduce((a, x) => a + floodExpo(state, x, clim), 0));
     const anyFloodable = floodW.reduce((a, b) => a + b, 0);
     if (anyFloodable > 0 && rnd() < clim.pFlood) {
       hadFlood = true;
       const reg = weightedPick(rnd, floodW);
       const sev = 0.55 + 0.45 * rnd() + 0.25 * Math.max(0, clim.floodPress - 0.8);
-      const amp = 1 + FLOOD_AMP_K * ctxOf(state).storage * state.mods.storageWeight;
-      let damaged = 0, breach = 0, settleLost = 0, d = 0, maxImpact = 0;
+      const amp = 1 + FLOOD_AMP_K * storageLoss(state);
+      let damaged = 0, breach = 0, settleLost = 0, d = 0;
+      let impSum = 0, impN = 0;
       const notes = [];
       for (const tile of ownedTiles) {
         if (tile.region !== reg || ['M', 'H', 'R', 'T'].includes(tile.terrain)) continue;
-        const low = clamp01((100 - tile.elev) / 100);
-        const coast = clamp01((tile.c - (COLS - 4)) / 3);
-        const expo = clamp01(tile.proxRiver * (0.30 + 0.70 * low) + 0.45 * tile.proxLake * low + 0.30 * low + coast * clim.sea * 0.5);
+        const expo = floodExpo(state, tile, clim);
         const rawImpact = expo * sev * amp * state.floodReg[reg];
         if (rawImpact < 0.16) continue;
         const mit = 0.8 * clamp01(tile.dike / 100);
@@ -898,8 +932,7 @@
         if (CULT[tile.use] && impact >= 0.16) {
           harv.set(tile.id, (harv.get(tile.id) || 0) * Math.max(0.15, 1 - impact * 1.05));
           damaged++;
-          maxImpact = Math.max(maxImpact, impact);
-          d += regPop[reg] * impact * 0.06 * (state.buffs.mortShield > 0 ? 0.5 : 1);
+          impSum += impact; impN++;
           report.flash.push({ id: tile.id, k: Math.min(1, impact * 1.3), kind: 'flood' });
         }
         if (tile.dike > 0) tile.dike = Math.max(0, tile.dike - rawImpact * 26);
@@ -915,7 +948,8 @@
         }
       }
       if (damaged > 0 || breach > 0) {
-        d = Math.min(d, regPop[reg] * 0.22);
+        // 伤亡 = 区域人口 × min(20%, 平均受灾度 × 0.30)；堤固则受灾度减半，伤亡随之递减
+        if (impN > 0) d = regPop[reg] * Math.min(0.20, (impSum / impN) * 0.30) * (state.buffs.mortShield > 0 ? 0.5 : 1);
         deaths += d; m.floodDeaths += d;
         if (breach > 0) m.breaches += breach;
         m.floodYears++;
@@ -932,20 +966,20 @@
     if (!hadFlood && ownedTiles.length && rnd() < clim.pDrought) {
       const sev = 0.5 + 0.5 * rnd() + (clim.droughtPress > 0.55 ? 0.25 : 0);
       let damaged = 0, d = 0;
+      const ds = [0, 0, 0, 0, 0], dn = [0, 0, 0, 0, 0];
       for (const tile of ownedTiles) {
         if (!CULT[tile.use]) continue;
-        const waBase = Math.min(1, Math.max(tile.proxRiver, tile.proxLake));
-        let impact = clamp01(sev * clamp(0.60 - 0.48 * waBase, 0.08, 0.6) * (tile.pond ? 0.35 : 1) * DROUGHT_TOL[tile.use] * (tile.trait === 'peat' ? 0.75 : 1));
-        if (tile.use === 'dry') impact *= state.mods.dryDrought;
+        const impact = clamp01(sev * droughtPressOn(state, tile) * userDroughtTol(state, tile));
         if (impact < 0.10) continue;
         harv.set(tile.id, (harv.get(tile.id) || 0) * Math.max(0.2, 1 - impact * 0.95));
-        damaged++; maxImpactCheck: {
-          d += regPop[tile.region] * impact * 0.02 * (state.buffs.mortShield > 0 ? 0.5 : 1);
-        }
+        damaged++;
+        ds[tile.region] += impact; dn[tile.region]++;
         report.flash.push({ id: tile.id, k: Math.min(1, impact * 1.2), kind: 'drought' });
       }
+      for (let r = 0; r < 5; r++) {
+        if (dn[r] > 0) d += regPop[r] * Math.min(0.12, (ds[r] / dn[r]) * 0.12) * (state.buffs.mortShield > 0 ? 0.5 : 1);
+      }
       if (damaged > 0) {
-        d = Math.min(d, state.pop * 0.10);
         deaths += d;
         m.droughtYears++;
         report.events.push({ type: 'drought', damaged, deaths: d, text: `赤地千里：${damaged} 处田亩受旱，人口 −${d.toFixed(2)} 万。` });
@@ -996,18 +1030,20 @@
       report.events.push({ type: 'migrants', text: `流民来归：邻境之民携幼扶老而至，人口 +${mg.toFixed(1)} 万。` });
     }
     if (ratio >= 1) {
-      g = GMAX * spanF * clamp(1 - pop / Math.max(cap, 0.1), 0.02, 1);
+      // 有余粮则户口滋生：地愈广、人愈稀则增愈速；一幕最多增至九成
+      g = Math.min(0.9, GMAX * spanF * clamp(1 - pop / Math.max(cap, 0.1), 0.02, 1));
     } else {
+      // 缺粮：户口缓降（一幕至多减两成有半），另计饿殍
       const short = 1 - ratio;
-      g = GMAX * spanF * clamp(1 - pop / Math.max(cap, 0.1), -1.2, 0);
-      famineDeaths = pop * 0.16 * short * Math.min(spanF, 3);
+      g = Math.max(-0.22, 0.45 * GMAX * spanF * clamp(1 - pop / Math.max(cap, 0.1), -0.6, 0));
+      famineDeaths = Math.min(pop * 0.14, pop * 0.10 * short * Math.min(spanF, 2.5));
       m.famines++;
     }
     pop = Math.max(1, pop * (1 + g) - famineDeaths);
     if (ratio < 0.97) report.events.push({ type: 'famine', ratio, text: `仓廪不继：岁入仅及口粮之 ${(ratio * 100).toFixed(0)}%，饿殍载道，人口 −${famineDeaths.toFixed(1)} 万。` });
 
     m.ratioSum += Math.min(ratio, 1.3); m.ratioN++;
-    m.popLost += deaths + famineDeaths + Math.max(0, (state.pop - deaths) * (g < 0 ? 0 : 0));
+    m.popLost += deaths + famineDeaths;
 
     // 6. 堤防岁久失修
     for (const tile of state.tiles) {
@@ -1022,11 +1058,27 @@
       if (tile.breached && tile.dike <= 0 && tile.breachTurn < t) {
         const wasTerrain = tile.terrain;
         tile.use = wasTerrain === 'W' || wasTerrain === 'D' || wasTerrain === 'E' ? 'wetland' : 'wild';
+        if (tile.use === 'wetland') tile.restored = true;
         tile.dike = 0; tile.pond = false; tile.settle = 0; tile.breached = false; tile.breachTurn = -1;
         pushLog(state, 'bad', `${tileLabel(tile)}失修既久，圩垸废弃，复为芦荡。`);
       } else if (!tile.breached && tile.dike <= 15) {
         tile.breached = true; tile.breachTurn = t; m.breaches++;
         pushLog(state, 'bad', `${tileLabel(tile)}堤防尽废，圩田至于决口边缘，须速堵筑！`);
+      }
+    }
+
+    // 6.5 邑毁人存：若洪水毁去最后一处聚落（或最后一个邑因圩垸废弃而失所），
+    //     遗民会在最高亢的已耕之地上重整茅舍，另行立邑——不会因失邑而从此无从措手。
+    if (!state.tiles.some(t => t.settle > 0)) {
+      const farmed = state.tiles.filter(t => CULT[t.use] && ['P', 'D', 'E', 'H', 'B'].includes(t.terrain));
+      const pick = farmed.sort((a, b) => (b.elev - a.elev) || (b.settle - a.settle))[0] || state.tiles.find(t => t.id === state.spawnId) || state.tiles.find(t => t.settle > 0);
+      if (pick) {
+        if (pick.settle <= 0) {
+          pick.settle = 1;
+          if (pick.use === 'wild') pick.use = 'forage';
+          report.notes.push(`邑落毁尽，遗民于${tileLabel(pick)}高处结茅，重整为一处新邑。`);
+          pushLog(state, 'info', `${turnLabel(t)}｜邑落毁尽，遗民于${tileLabel(pick)}高处结茅，重整为一处新邑。`);
+        }
       }
     }
 
@@ -1083,12 +1135,13 @@
     const m = state.metrics;
     const avgRatio = m.ratioN ? m.ratioSum / m.ratioN : 1;
     const pop = state.pop;
-    const popScore = clamp01(pop / 600) * 100;
+    const popScore = clamp01(pop / 850) * 100;
     const foodScore = clamp01(avgRatio / 1.10);
     const maxPop = Math.max(m.maxPop, 1);
-    const safetyScore = clamp01(1 - (m.popLost / maxPop) * 2.2 - m.breaches * 0.02);
-    const wetlandTiles = state.tiles.filter(t => t.use === 'wetland').length;
-    const ecoScore = clamp01(wetlandTiles / 20);
+    // 安危：灾伤人口、决口次数，以及蓄洪损失（围圩占去的水量，令洪水一年高过一年）
+    const safetyScore = clamp01(1 - (m.popLost / maxPop) * 2.2 - m.breaches * 0.04 - storageLoss(state) * 0.025);
+    const wetlandTiles = wetlandCount(state);
+    const ecoScore = clamp01((wetlandTiles - 40) / 15);
     const resilience = Math.round(100 * (0.45 * foodScore + 0.30 * safetyScore + 0.25 * ecoScore));
     const research = Math.round(100 * surveySum(state) / (REGIONS.length * 2));
     const overall = Math.round(0.40 * popScore + 0.30 * resilience + 0.30 * research);
@@ -1120,7 +1173,7 @@
   // ------------------------------------------------------------------ 存档
   function serialize(state) {
     return JSON.stringify({
-      v: 3, seed: state.seed, rng: state._rng.getState(), originId: state.originId,
+      v: 3, seed: state.seed, rng: state._rng.getState(), originId: state.originId, spawnId: state.spawnId,
       turn: state.turn, ended: state.ended, tiles: state.tiles,
       regions: state.regions.map(r => ({ id: r.id, survey: r.survey })),
       pop: state.pop, gp: state.gp, gpMax: state.gpMax,
@@ -1133,7 +1186,7 @@
       const d = JSON.parse(json);
       if (!d || d.v !== 3 || !Array.isArray(d.tiles) || d.tiles.length !== ROWS * COLS) return null;
       const state = {
-        seed: d.seed, _rng: mulberry32(d.seed), originId: d.originId, turn: d.turn, ended: d.ended,
+        seed: d.seed, _rng: mulberry32(d.seed), originId: d.originId, turn: d.turn, ended: d.ended, spawnId: d.spawnId,
         tiles: d.tiles,
         regions: REGIONS.map(r => ({ id: r.id, name: r.name, short: r.short, survey: (d.regions && d.regions[r.id] && d.regions[r.id].survey) || 0 })),
         pop: d.pop, gp: d.gp, gpMax: d.gpMax,
@@ -1159,7 +1212,8 @@
     createGame, analyzeTile, simulateTile, previewAct, canAct, act, canRegionAct, regionAct, serialize, deserialize, FLOOD_AMP_K,
     hexDistRC, nearestSettle, isOwned, isVisible, ownedIds, neighborTiles, radiusOf, SETTLE_RADIUS, SIGHT_EXTRA,
     endTurn, finalScore, applyEvent, eventForTurn,
-    gpMaxOf, costOf, surveySum, settleSum, regionStats, storageOf, tileLabel,
+    gpMaxOf, costOf, surveySum, settleSum, regionStats, storageOf, tileLabel, wetlandCount,
+    droughtPressOn, userDroughtTol, floodExpo, RIVER_WEIGHT, storageLoss,
     turnLabel, yearLine, bigYear, climate, eraOf, adOf, originById
   };
 
