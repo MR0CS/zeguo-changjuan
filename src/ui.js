@@ -31,6 +31,7 @@
   let lastReport = null;
   let undoStack = [];
   let lastTurnSnap = null;   // 上一幕结算前的快照（可回退上幕）
+  let firstStepsHidden = false; // 开局「起步三事」清单：本卷是否已手动收起
 
   // ------------------------------------------------------------ 本地存档（续卷）
   const SAVE_KEY = 'zeguo.changjuan.save.v3';
@@ -57,8 +58,11 @@
   // ------------------------------------------------------------ 调色板
   const WILD_COL = { M: '#2b3731', H: '#36432f', P: '#3d4b37', D: '#2a433e', W: '#17485a', E: '#1f4a50', B: '#5a5a40' };
   const WATER_COL = { R: '#1a4f66', T: '#1e5a70' };
+  // 水险层色标：拉伸至 0–50%（HAZ_MAX），≥50% 一律深红；刻在 0 / 10% / … / 50%+
+  const HAZ_MAX = 0.5;
   const HAZ_STOPS = [
-    [0.00, [28, 62, 74]], [0.15, [46, 92, 84]], [0.30, [140, 122, 58]], [0.50, [196, 114, 58]], [0.72, [200, 76, 56]], [1.0, [232, 70, 44]]
+    [0.00, [26, 58, 72]], [0.14, [40, 92, 88]], [0.30, [110, 122, 62]], [0.46, [176, 126, 54]],
+    [0.62, [200, 100, 50]], [0.78, [206, 76, 48]], [1.00, [232, 58, 44]]
   ];
   const MOD_STOPS = [
     [0.00, [26, 40, 42]], [0.35, [38, 86, 82]], [0.65, [128, 140, 96]], [0.9, [217, 164, 65]], [1.2, [240, 205, 130]]
@@ -76,6 +80,11 @@
     return stops[stops.length - 1][1];
   }
   function rgb(c, a) { return a === undefined ? `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})` : `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`; }
+  // 依 STOPS 生成与地图同一套的 CSS 渐变（图例用，避免两处色值走样）；位置按末档归一
+  function gradCss(stops) {
+    const max = stops[stops.length - 1][0] || 1;
+    return 'linear-gradient(90deg,' + stops.map(s => `rgb(${s[1].join(',')}) ${(s[0] / max * 100).toFixed(1)}%`).join(',') + ')';
+  }
   function shade(hex, f) {
     const n = parseInt(hex.slice(1), 16);
     let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
@@ -253,7 +262,7 @@
         if (water) col = '#14445a';
         else {
           const rk = riskOf(t);
-          const v = clamp(rk.r.h, 0, 1);
+          const v = clamp(rk.r.h / HAZ_MAX, 0, 1);
           ctx.fillStyle = rgb(scaleGrad(HAZ_STOPS, v));
           hexPath(t.x, t.y, R); ctx.fill();
           if (t.use === 'wetland') {
@@ -1057,7 +1066,7 @@
     $('#hudGp').innerHTML = `${G.gp}<small>/${G.gpMax}</small>` + ((G.gp === 1 && canSurvey && !G.ended) ? '<em class="gp-hint">可调查</em>' : '');
     $('#hudSurvey').innerHTML = `${S.surveySum(G)}<small>/10</small>`;
     $('#btnEnd').disabled = G.ended || modalOpen;
-    $('#btnEnd').textContent = G.ended ? '长卷已终' : '演进 · 下一时代 →';
+    $('#btnEnd').textContent = G.ended ? '长卷已终' : '演进 · 下一幕 →';
     const last = G.log[G.log.length - 1];
     $('#tickText').textContent = last ? last.text : '—';
     const warnEl = $('#warn');
@@ -1236,6 +1245,27 @@
       </div>`;
   }
 
+  // 开局头三幕的「起步三事」清单：垦一块田 → 做一次调查 → 演进到下一幕
+  // 完成一项勾一项；三项皆成、或过了第 3 幕、或手动收起，即不再显示。
+  function firstStepsHtml() {
+    if (!G || G.ended || G.turn >= 3 || firstStepsHidden) return '';
+    const didFarm = (G.log || []).some(l => l.kind === 'act' && /垦为(水田|旱地)/.test(l.text));
+    const didSurvey = S.surveySum(G) >= 1;
+    const didAdvance = G.turn >= 1;
+    if (didFarm && didSurvey && didAdvance) return '';
+    const items = [
+      [didFarm, '在邑郊选一块地，点「垦为水田」或「垦为旱地」（2 力）'],
+      [didSurvey, '治理力只剩 1 时，做一次「考古调查」（1 力）'],
+      [didAdvance, '点底栏「演进 · 下一幕」结算，进入下一幕（或按 Enter）']
+    ];
+    const rows = items.map((it, i) => `<div class="fs-item${it[0] ? ' done' : ''}"><i>${it[0] ? '✓' : i + 1}</i><span>${it[1]}</span></div>`).join('');
+    const left = items.filter(it => !it[0]).length;
+    return `<div class="first-steps">
+      <div class="fs-head"><b>起步三事</b><span>余 ${left} 件 · 头三幕有效</span><button class="fs-hide" type="button" data-fshide title="收起这张清单">收起</button></div>
+      ${rows}
+    </div>`;
+  }
+
   let sideShownSel = -2;
   function renderSide() {
     const side = $('#side');
@@ -1246,7 +1276,7 @@
     if (undoStack.length) undoParts.push(`<button data-undo title="撤销上一笔行动（Ctrl+Z）">↶ 撤销上一步</button><span>${undoStack[undoStack.length - 1].label}</span>`);
     if (lastTurnSnap && !G.ended) undoParts.push('<button data-turnundo title="回到上一幕结算之前，重新安排上一幕">↶ 回退上幕</button>');
     const undoHtml = (!G.ended && undoParts.length) ? `<div class="undo-bar">${undoParts.join('')}</div>` : '';
-    side.innerHTML = undoHtml + ((sel < 0 || !G.tiles[sel]) ? buildOverviewSide() : buildTileSide(G.tiles[sel]));
+    side.innerHTML = firstStepsHtml() + undoHtml + ((sel < 0 || !G.tiles[sel]) ? buildOverviewSide() : buildTileSide(G.tiles[sel]));
     side.scrollTop = keepScroll;
     sideShownSel = sel;
   }
@@ -1322,6 +1352,7 @@
   $('#side').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.fshide !== undefined) { firstStepsHidden = true; renderSide(); return; }
     if (b.dataset.undo !== undefined) { doUndo(); return; }
     if (b.dataset.turnundo !== undefined) { doTurnUndo(); return; }
     if (b.dataset.act) { doAct(b.dataset.act); return; }
@@ -1345,10 +1376,22 @@
       renderLegend(); draw();
     });
   }
+  // 图例收展状态：记在 localStorage，跨卷、跨刷新保留
+  let legendCollapsed = false;
+  try { legendCollapsed = localStorage.getItem('zeguo.changjuan.legend.v1') === '1'; } catch (e) { /* 忽略隐私模式 */ }
+  function toggleLegend() {
+    legendCollapsed = !legendCollapsed;
+    try { localStorage.setItem('zeguo.changjuan.legend.v1', legendCollapsed ? '1' : '0'); } catch (e) { /* 忽略 */ }
+    renderLegend();
+  }
   function renderLegend() {
     const el = $('#legend');
+    if (!el) return;
+    el.classList.toggle('collapsed', legendCollapsed);
+    const head = `<button class="lg-toggle" id="lgToggle" type="button" aria-expanded="${legendCollapsed ? 'false' : 'true'}" title="${legendCollapsed ? '展开图例' : '收起图例'}"><span>图例</span><i class="lg-caret">${legendCollapsed ? '▸' : '▾'}</i></button>`;
+    let body = '';
     if (layer === 'terrain') {
-      el.innerHTML = `<div class="lg-row">
+      body = `<div class="lg-row">
         <span class="sw"><i style="background:#56854f"></i>水田</span>
         <span class="sw"><i style="background:#8c794c"></i>旱地</span>
         <span class="sw"><i style="background:#4a968c"></i>圩田</span>
@@ -1361,16 +1404,21 @@
     } else if (layer === 'flood') {
       const stor = G ? S.storageOf(G) : 0;
       const amp = 1 + S.FLOOD_AMP_K * stor * (G ? G.mods.storageWeight : 1);
-      const tip = (G && stor > 0.01) ? `当前蓄洪损失 <b>${stor.toFixed(1)}</b>，洪水放大 <b>×${amp.toFixed(2)}</b>——围圩愈多，此数愈高。` : '水险 = 洪 + 涝 + 旱 之常年期望损减，已计入堤防；荒地、湿地与河滩按「若垦为水田」估算，江河水道为水色。围圩将抬高全流域洪水。';
-      el.innerHTML = `<div class="lg-row"><span>常年损减</span><span class="grad" style="background:linear-gradient(90deg,rgb(28,62,74),rgb(46,92,84),rgb(140,122,58),rgb(196,114,58),rgb(200,76,56),rgb(232,70,44))"></span><span>0 → 100%</span></div>
-        <div class="lg-note">${tip}</div>`;
+      const cur = (G && stor > 0.01) ? `当前蓄洪损失 <b>${stor.toFixed(1)}</b>，洪水放大 <b>×${amp.toFixed(2)}</b>——围圩愈多，此数愈高。` : '';
+      body = `<div class="lg-haz">
+        <div class="lg-haz-head"><span>常年损减（洪 + 涝 + 旱）</span><span>0 → 50%+</span></div>
+        <span class="grad haz-grad" style="background:${gradCss(HAZ_STOPS)}"></span>
+        <div class="lg-ticks"><span>0</span><span>10%</span><span>20%</span><span>30%</span><span>40%</span><span>50%+</span></div>
+        <div class="lg-note">色带拉伸至 <b>0–50%</b>：五成以上一律深红。${cur}水险已计入堤防；荒地、湿地与河滩按「若垦为水田」估算，江河水道为水色。</div>
+      </div>`;
     } else if (layer === 'mod') {
-      el.innerHTML = `<div class="lg-row"><span>改造强度</span><span class="grad" style="background:linear-gradient(90deg,rgb(26,40,42),rgb(38,86,82),rgb(128,140,96),rgb(217,164,65),rgb(240,205,130))"></span><span>原野 → 圩田</span></div>
+      body = `<div class="lg-row"><span>改造强度</span><span class="grad" style="background:${gradCss(MOD_STOPS)}"></span><span>原野 → 圩田</span></div>
         <div class="lg-note">人类改造之迹：田亩、堤防、陂塘、聚落与圩田层层累加。改造愈深，人与水之牵绊愈紧。</div>`;
     } else {
-      el.innerHTML = `<div class="lg-row"><span class="sw"><i style="background:#1a2c2a"></i>未查</span><span class="sw"><i style="background:#2f5e54"></i>普查</span><span class="sw"><i style="background:#6aa894"></i>精查</span><span class="sw"><i style="background:#0a1410;border-color:#f0c56d"></i>淤 黏 泥</span></div>
+      body = `<div class="lg-row"><span class="sw"><i style="background:#1a2c2a"></i>未查</span><span class="sw"><i style="background:#2f5e54"></i>普查</span><span class="sw"><i style="background:#6aa894"></i>精查</span><span class="sw"><i style="background:#0a1410;border-color:#f0c56d"></i>淤 黏 泥</span></div>
         <div class="lg-note">「考古调查」一级可辨隐伏土性：<em>淤</em> 古河道淤沙（+15% 岁入）、<em>黏</em> 黏重低洼（涝 +20%）、<em>泥</em> 泥炭洼地（旱 −20%），并各减堤防失修 16%（两级共 32%）。</div>`;
     }
+    el.innerHTML = head + `<div class="lg-body">${body}</div>`;
   }
 
   // ------------------------------------------------------------ 弹窗
@@ -1402,7 +1450,7 @@
     const noteHtml = notes.map(n => `<li class="note">${n}</li>`).join('');
     const eraHtml = rep.eraChange ? `<div class="era-banner">时代更替 · ${rep.eraChange.to}——${rep.eraChange.full}</div>` : '';
     const yl = S.yearLine(rep.turn);
-    const title = rep.ended ? '终章结算' : '时代结算';
+    const title = rep.ended ? '终章结算' : '本幕结算';
     openModal(`
       <div class="modal report">
         <div class="m-kicker">${title} · 第 ${rep.turn + 1} / ${S.TURNS.length} 幕 · ${rep.eraName}</div>
@@ -1415,7 +1463,7 @@
         </div>
         <ul class="m-events">${evHtml}${noteHtml}${notes.length === 0 && rep.events.length === 0 ? '<li class="note">四境无事，田庐如故。</li>' : ''}</ul>
         ${eraHtml}
-        <div class="m-actions">${lastTurnSnap ? '<button class="btn-ghost2" id="repUndo" title="撤回这次结算，回到上一幕重新安排">↶ 回退此幕</button>' : ''}<button class="btn-main" id="repNext">${rep.ended ? '合卷 · 观终章' : '进入下一时代 →'}</button></div>
+        <div class="m-actions">${lastTurnSnap ? '<button class="btn-ghost2" id="repUndo" title="撤回这次结算，回到上一幕重新安排">↶ 回退此幕</button>' : ''}<button class="btn-main" id="repNext">${rep.ended ? '合卷 · 观终章' : '进入下一幕 →'}</button></div>
       </div>`);
     $('#repNext').addEventListener('click', () => {
       closeModal();
@@ -1526,56 +1574,161 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
   }
 
-  // ------------------------------------------------------------ 帮助
-  function showHelp() {
+  // ------------------------------------------------------------ 帮助（两页签：三分钟上手 / 机制详解）
+  let helpTab = 'quick';
+  const HELP_SECTIONS = [
+    ['river', '山川水土'],
+    ['settle', '聚落与迷雾'],
+    ['ui', '界面与按键'],
+    ['turn', '每一幕'],
+    ['numbers', '数值怎么读'],
+    ['chains', '三条反馈链'],
+    ['ending', '终卷三维']
+  ];
+
+  function helpQuickHtml() {
+    return `<div class="help-quick">
+      <p class="help-lead">一局三十幕：每一幕先花<b>治理力</b>谋田、水利与调查，再点「演进」结算。头几幕照下面六条做，就上了手。</p>
+      <div class="help-steps">
+        <div class="help-step"><i>1</i><div><b>看账</b>　顶栏「人口 / 余粮 / 治理力 / 调查」与年份旁「游戏目标？」皆可悬停细读。余粮带「预」字，是<em>本幕预计</em>，随每一笔行动即时变。</div></div>
+        <div class="help-step"><i>2</i><div><b>垦田</b>　点邑郊一块已探明的地片（<em>金线以内</em>），在右侧点「垦为水田」（2 力）。水田喜水也畏水：离河湖稍远的地，先凿「陂塘」（2 力）再种。</div></div>
+        <div class="help-step"><i>3</i><div><b>调查</b>　治理力用到只剩 1 时，在右侧「本区」下点「考古调查」（1 力）：辨土性、减堤耗、增文录。五区各两级，须本区先有邑。</div></div>
+        <div class="help-step"><i>4</i><div><b>演进</b>　点底栏「演进 · 下一幕」（或按 Enter）结算岁入、户口与天时。余力未用会先问一句；误点了可「回退此幕」。</div></div>
+        <div class="help-step"><i>5</i><div><b>拓土</b>　想往别处开垦：在视野边缘的荒地「立邑建聚落」（3 力），或把旧邑「升格」（2 力）以扩辖域与视野。</div></div>
+        <div class="help-step"><i>6</i><div><b>慎水</b>　围圩（4 力）田肥利厚，却减流域蓄洪、抬高洪水；堤成之后年年失修，记得「岁修」。留湿地、多调查，终卷才好看。</div></div>
+      </div>
+      <div class="help-foot-note">细则见「机制详解」。左上四钮切换 地貌 / 水险 / 文录 / 圩迹 四层视图；右上「图例」可点「▾」收起，状态自动记住；<span class="kbd">Esc</span> 随时关闭本窗。</div>
+    </div>`;
+  }
+
+  function helpDetailHtml() {
+    return `<div class="help-cols">
+      <nav class="help-toc" aria-label="章节目录">${HELP_SECTIONS.map(([id, name]) => `<button type="button" class="help-toc-btn" data-hsec="${id}">${name}</button>`).join('')}</nav>
+      <div class="help-content" id="helpContent">
+        <section class="help-sec" id="hsec-river">
+          <h3>山川：河道、河滩与湖泊</h3>
+          <ul>
+            <li>全图 <em>18×24 共 432 格</em>。长江干流与十条支流<em>各占一格</em>：干流自西向东 35 格（出三峡后的荆江曲流、城陵矶、武汉、九江、皖江、南京至河口）；支流有汉水、沅水、资水、湘江、修水、赣江、抚河、信江、青弋江、吴淞江；另有洞庭、鄱阳、太湖、巢湖、洪湖五片湖面。</li>
+            <li><em>江河水道</em>：不可垦殖、立邑或筑堤；舟楫渔捞自有微利，不忧水旱。</li>
+            <li><em>河滩地</em>：凡紧邻河道的冲积平原 / 低地自动化为河滩。水滨新淤，最宜稻作，旱损几可忽略；但地势低、紧贴河道，<em>洪险为诸地形之最</em>。可围圩、可立邑，亦宜退田还滩。</li>
+          </ul>
+        </section>
+        <section class="help-sec" id="hsec-settle">
+          <h3>聚落：出生点、辖域与迷雾</h3>
+          <ul>
+            <li>每卷开局，先民会在五区之中<em>随机择一处水滨立邑</em>（一级聚落）。</li>
+            <li><em>辖域</em>：一级聚落辖其周围 1 格，二级 2 格，三级 3 格。<em>只有辖域之内的地片</em>才能开垦、筑塘、筑堤、围圩——岁入也只计辖域之内的田亩。地图上沿辖域外缘描一圈<em>金线</em>。</li>
+            <li><em>迷雾</em>：只有聚落的视野能揭开地图——视野比辖域多出一圈（一级 2 格、二级 3 格、三级 4 格）。遮在云雾里的格子既看不到地情，也不能点选行事。</li>
+            <li>想在别处开垦，须先在<em>视野之内、辖域之外</em>的荒地或田亩上<em>「立邑建聚落」</em>（耗 3 力），或把旧邑<em>「升格」</em>（耗 2 力）以扩辖域与视野。若洪水毁去最后一处邑，遗民会在最高亢的已耕之地上结茅重建。</li>
+          </ul>
+        </section>
+        <section class="help-sec" id="hsec-ui">
+          <h3>界面：视图、图例与按键</h3>
+          <ul>
+            <li><em>看地图</em>：按住地图拖动平移，滚轮缩放（以鼠标所在处为锚）；键盘 <span class="kbd">+</span> / <span class="kbd">−</span> 缩放、<span class="kbd">0</span> 看全图；右下 <span class="kbd">＋</span> <span class="kbd">－</span> <span class="kbd">全</span> 按钮亦可；缩略图显示全图、迷雾与当前视野框，点击或拖动即跳转视角。</li>
+            <li><em>四层视图</em>：左上「地貌 / 水险 / 文录 / 圩迹」。「水险」层色带<em>拉伸至 0–50%</em>（0 / 10% / 20% / 30% / 40% / 50%+ 刻度），五成以上一律深红；图例并实时显示当前蓄洪损失与洪水放大倍数。</li>
+            <li><em>图例可折叠</em>：地图右上「图例 ▾」点一下便收成小小的「图例 ▸」，把地图让出来；收展状态自动记住。</li>
+            <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；「城邑」列出诸邑并可直接跳转；底栏「史录」查看全卷编年。</li>
+            <li><em>按键</em>：<span class="kbd">Enter</span> 演进 / 弹窗默认钮（余力确认框默认「再想想」）；<span class="kbd">Esc</span> 关闭帮助、确认、编年、城邑；<span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销上一步；<span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> 缩放与全图。</li>
+          </ul>
+        </section>
+        <section class="help-sec" id="hsec-turn">
+          <h3>每一幕</h3>
+          <ul>
+            <li><em>点选行事</em>：点选已探明的地片 → 在右侧查看<em>岁入</em>与<em>洪 / 涝 / 旱</em>三险，消耗<em>治理力</em>行事；点错了可按 <span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 或侧栏「↶ 撤销上一步」回退（每幕内有效）。</li>
+            <li><em>演进</em>：点底部「演进 · 下一幕」（或按 <span class="kbd">Enter</span>），结算岁入、户口、天时与灾伤，进入下一幕。三十幕之中只有六次真正的<em>时代更替</em>，届时结算卡会以金框标出；平日点的都是「下一幕」。</li>
+            <li><em>史事</em>：每逢关键年代，会有史事请你在两条道路间抉择。</li>
+            <li><em>预计余粮</em>：顶栏「余粮」显示本幕<em>预计</em>余粮率（数字前标「预」），由当前辖域田亩的期望岁入算出；结算后以实收为准。低于 97% 时底栏预警「恐闹饥荒」。</li>
+            <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；底栏「史录」查编年；顶栏「城邑」列出诸邑。</li>
+            <li><em>起步清单</em>：头三幕侧栏上方有一张「起步三事」小清单——垦一块田、做一次调查、演进到下一幕；做完一项勾一项，三项皆成即自动消失，也可点「收起」。</li>
+          </ul>
+        </section>
+        <section class="help-sec" id="hsec-numbers">
+          <h3>数值怎么读</h3>
+          <ul>
+            <li><em>岁入</em> = 潜力 ×（1 − 常年损减）。三险条分别表示洪水、内涝、干旱所造成的期望损失比例，已计入堤防之护。</li>
+            <li><em>余粮率</em> = 岁入 ÷ 口粮所需（每万人每回合耗粮 0.12）。余粮率长期低于 100%，人口便会因饥馑而减。</li>
+            <li><em>治理力</em> 每回合回满，不累积；聚落每级 +0.35（至多计 10 级，+3.5 封顶），调查每级 +0.2。考古调查每级仅耗 <em>1 力</em>——若有 1 点余力，正好去做调查；但须本区已有聚落，且五区皆有邑、皆精查，文录方得满分。</li>
+          </ul>
+        </section>
+        <section class="help-sec" id="hsec-chains">
+          <h3>三条反馈链</h3>
+          <ul>
+            <li><em>围圩 → 蓄洪减少 → 洪水增高：</em>每座圩田都会减少流域蓄洪之量，抬高全流域的洪水放大系数，并令安危之评扣分。圩田越多，大家的水患都更重；退田还湖、蓄泄兼筹则能挽回。</li>
+            <li><em>堤防失修 → 决口 → 圩田废弃：</em>堤防每回合自然损耗；低至 15 即溃。用「岁修」可一举加固全区堤堰并堵复决口。决口之圩一回合内不堵，即废弃为芦荡。</li>
+            <li><em>陂塘与调查：</em>陂塘显著抗旱，水田离水远时尤其要紧；「考古调查」可辨明隐伏土性（淤 / 黏 / 泥）、减缓堤耗，并决定终卷「文录」之绩。</li>
+            <li><em>聚落与开拓：</em>立邑、升格、垦田都需要治理力——先扩辖域还是先精耕，是每一卷的取舍。</li>
+          </ul>
+        </section>
+        <section class="help-sec" id="hsec-ending">
+          <h3>终卷三维</h3>
+          <ul>
+            <li><em>生民</em>（人口，占四成；850 万满分）、<em>永续</em>（占三成：平均余粮 45% + 安危 30%〔灾伤、决口、蓄洪损失〕 + 存留湿地 25%）、<em>文录</em>（五区调查，占三成；10 级满分）。</li>
+            <li>只求人口而不顾水与记载，或许能得「圩田帝国」或「富庶水乡·史笔未书」；人少而水安、泽存，则为「泽畔小邦」；城邑屡毁、人丁凋零，则成「淤沙故道」或「水乡岁晚」。</li>
+          </ul>
+        </section>
+      </div>
+    </div>`;
+  }
+
+  function setHelpTocActive(id) {
+    document.querySelectorAll('.help-toc-btn').forEach(b => b.classList.toggle('on', b.dataset.hsec === id));
+  }
+  let helpTocPinned = null; // 点了目录跳转后钉住高亮，直到用户自己滚轮 / 拖动
+  function updateHelpToc() {
+    const pane = $('#helpPane');
+    if (!pane || helpTab !== 'detail' || helpTocPinned) return;
+    const top0 = pane.getBoundingClientRect().top;
+    let cur = HELP_SECTIONS[0][0];
+    pane.querySelectorAll('.help-sec').forEach(sec => { if (sec.getBoundingClientRect().top - top0 <= 40) cur = sec.id.replace('hsec-', ''); });
+    setHelpTocActive(cur);
+  }
+  function renderHelpPane() {
+    const pane = $('#helpPane');
+    if (!pane) return;
+    helpTocPinned = null;
+    if (helpTab === 'quick') { pane.innerHTML = helpQuickHtml(); pane.scrollTop = 0; return; }
+    pane.innerHTML = helpDetailHtml();
+    pane.scrollTop = 0;
+    pane.querySelectorAll('.help-toc-btn').forEach(btn => btn.addEventListener('click', () => {
+      const sec = pane.querySelector('#hsec-' + btn.dataset.hsec);
+      if (!sec) return;
+      const top = sec.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop - 6;
+      helpTocPinned = btn.dataset.hsec;
+      setHelpTocActive(btn.dataset.hsec);
+      pane.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }));
+    ['wheel', 'touchmove', 'pointerdown'].forEach(ev => pane.addEventListener(ev, () => { helpTocPinned = null; }, { passive: true }));
+    setHelpTocActive(HELP_SECTIONS[0][0]);
+  }
+  function showHelp(tab) {
+    if (tab === 'quick' || tab === 'detail') helpTab = tab;
     openModal(`
       <div class="modal help">
-        <div class="m-kicker">玩 法 与 机 制</div>
-        <h2 class="m-title">泽国长卷</h2>
-        <p style="font-size:13px;line-height:1.95;color:#c9c2b0;margin:0 0 4px;">你以「流域治理者」之眼，在一个六边形地片上经营长江中下游以数百年为一幕的岁时：从距今一万年的稻作萌芽，到公元 1500 年的圩田时代，共 30 幕。你不直接驱使农户，而是以有限的<em>治理力</em>引导垦殖、水利、聚落与考古调查；水则以其自身的规律回应你。</p>
-        <h3>山川：河道、河滩与湖泊</h3>
-        <ul>
-          <li>全图 <em>18×24 共 432 格</em>。长江干流与十条支流不再是一条细线，而是<em>各占一格</em>：干流自西向东 35 格（出三峡后的荆江曲流、城陵矶、武汉、九江、皖江、南京至河口）；支流有汉水、沅水、资水、湘江、修水、赣江、抚河、信江、青弋江、吴淞江；另有洞庭、鄱阳、太湖、巢湖、洪湖五片湖面。</li>
-          <li><em>江河水道</em>：不可垦殖、立邑或筑堤；舟楫渔捞自有微利，不忧水旱。</li>
-          <li><em>河滩地</em>：凡紧邻河道的冲积平原 / 低地自动化为河滩。水滨新淤，最宜稻作，旱损几可忽略；但地势低、紧贴河道，<em>洪险为诸地形之最</em>。可围圩、可立邑，亦宜退田还滩。</li>
-        </ul>
-        <h3>出生点、聚落与迷雾</h3>
-        <ul>
-          <li>每卷开局，先民会在五区之中<em>随机择一处水滨立邑</em>（一级聚落）。</li>
-          <li><em>辖域</em>：一级聚落辖其周围 1 格，二级 2 格，三级 3 格。<em>只有辖域之内的地片</em>才能开垦、筑塘、筑堤、围圩——岁入也只计辖域之内的田亩。</li>
-          <li><em>迷雾</em>：只有聚落的视野能揭开地图——视野比辖域多出一圈（一级 2 格、二级 3 格、三级 4 格）。遮在云雾里的格子既看不到地情，也不能点选行事。</li>
-          <li>想在别处开垦，须先在<em>视野之内、辖域之外</em>的荒地或田亩上<em>「立邑建聚落」</em>（耗 3 力，每区至多成形于视野边缘），或把旧邑<em>「升格」</em>（耗 2 力）以扩辖域与视野。</li>
-        </ul>
-        <h3>每一幕</h3>
-        <ul>
-          <li><em>顶栏要诀</em>：把鼠标悬停在（或用 Tab 键聚焦到）顶栏「人口 / 余粮 / 治理力 / 调查」以及年份右侧的「游戏目标？」上，会弹出即时账目与规则说明——人口之需、余粮率与岁入、治理力来源明细、五区调查进度、终卷计分与结局品题。</li>
-          <li><em>看地图</em>：按住地图拖动平移，滚轮缩放（以鼠标所在处为锚）；键盘 <span class="kbd">+</span> / <span class="kbd">−</span> 缩放、<span class="kbd">0</span> 看全图；右下缩略图显示全图、迷雾与当前视野框，点击或拖动即可跳转视角。</li>
-          <li>点选已探明的地片 → 在右侧查看<em>岁入</em>与<em>洪 / 涝 / 旱</em>三险，消耗<em>治理力</em>行事；点错了可按 <span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 或侧栏「↶ 撤销上一步」回退（每幕内有效）；</li>
-          <li>点击底部「演进 · 下一时代」（或按 <span class="kbd">Enter</span>），结算岁入、户口、天时与灾伤，进入下一幕；</li>
-          <li>每逢关键年代，会有史事请你在两条道路间抉择。</li>
-          <li><em>预计余粮</em>：顶栏「余粮」显示的是本幕<em>预计</em>余粮率（数字前标「预」），由当前辖域田亩的期望岁入算出；结算后以实收为准。低于 97% 时底栏会预警「恐闹饥荒」。</li>
-          <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；点底栏「史录」可查全卷编年；顶栏「城邑」列出诸邑并可直接跳转。</li>
-        </ul>
-        <h3>数值怎么读</h3>
-        <ul>
-          <li><em>岁入</em> = 潜力 ×（1 − 常年损减）。三险条分别表示洪水、内涝、干旱所造成的期望损失比例，已计入堤防之护。</li>
-          <li><em>余粮率</em> = 岁入 ÷ 口粮所需（每万人每回合耗粮 0.12）。余粮率长期低于 100%，人口便会因饥馑而减。</li>
-          <li><em>治理力</em> 每回合回满，不累积；聚落每级 +0.35（至多计 10 级，+3.5 封顶），调查每级 +0.2。考古调查每级仅耗 <em>1 力</em>——若有 1 点余力，正好去做调查；但须本区已有聚落，且五区皆有邑、皆精查，文录方得满分。</li>
-        </ul>
-        <h3>三条反馈链</h3>
-        <ul>
-          <li><em>围圩 → 蓄洪减少 → 洪水增高：</em>每座圩田都会减少流域蓄洪之量，抬高全流域的洪水放大系数，并令安危之评扣分。圩田越多，大家的水患都更重；退田还湖、蓄泄兼筹则能挽回。</li>
-          <li><em>堤防失修 → 决口 → 圩田废弃：</em>堤防每回合自然损耗；低至 15 即溃。用「岁修」可一举加固全区堤堰并堵复决口。决口之圩一回合内不堵，即废弃为芦荡。</li>
-          <li><em>陂塘与调查：</em>陂塘显著抗旱，水田离水远时尤其要紧；「考古调查」可辨明隐伏土性（淤 / 黏 / 泥）、减缓堤耗，并决定终卷「文录」之绩。</li>
-          <li><em>聚落与开拓：</em>立邑、升格、垦田都需要治理力——先扩辖域还是先精耕，是每一卷的取舍。</li>
-        </ul>
-        <h3>终卷三维</h3>
-        <ul>
-          <li><em>生民</em>（人口，占四成；850 万满分）、<em>永续</em>（占三成：平均余粮 45% + 安危 30%〔灾伤、决口、蓄洪损失〕 + 存留湿地 25%）、<em>文录</em>（五区调查，占三成；10 级满分）。</li>
-          <li>只求人口而不顾水与记载，或许能得「圩田帝国」或「富庶水乡·史笔未书」；人少而水安、泽存，则为「泽畔小邦」；城邑屡毁、人丁凋零，则成「淤沙故道」或「水乡岁晚」。</li>
-        </ul>
+        <div class="help-head">
+          <div class="m-kicker">玩 法 与 机 制</div>
+          <h2 class="m-title">泽国长卷</h2>
+          <div class="help-tabs" role="tablist">
+            <button type="button" class="help-tab ${helpTab === 'quick' ? 'on' : ''}" data-htab="quick" role="tab" aria-selected="${helpTab === 'quick'}">三分钟上手</button>
+            <button type="button" class="help-tab ${helpTab === 'detail' ? 'on' : ''}" data-htab="detail" role="tab" aria-selected="${helpTab === 'detail'}">机制详解</button>
+          </div>
+        </div>
+        <div class="help-pane" id="helpPane"></div>
         <div class="m-actions"><button class="btn-main" id="helpClose">知道了</button></div>
       </div>`);
+    renderHelpPane();
+    const pane = $('#helpPane');
+    if (pane) pane.addEventListener('scroll', updateHelpToc, { passive: true });
+    document.querySelectorAll('.help-tab').forEach(b => b.addEventListener('click', () => {
+      if (helpTab === b.dataset.htab) return;
+      helpTab = b.dataset.htab;
+      document.querySelectorAll('.help-tab').forEach(x => {
+        const on = x.dataset.htab === helpTab;
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      renderHelpPane();
+    }));
     $('#helpClose').addEventListener('click', closeModal);
   }
 
@@ -1689,7 +1842,7 @@
   // ------------------------------------------------------------ 开始界面
   function showStart() {
     document.body.classList.add('starting');
-    G = null; sel = -1; hover = -1; fx = []; lastRatio = null; lastFinal = null; chosenOrigin = null; lastTurnSnap = null; lastReport = null; sideShownSel = -2;
+    G = null; sel = -1; hover = -1; fx = []; lastRatio = null; lastFinal = null; chosenOrigin = null; lastTurnSnap = null; lastReport = null; sideShownSel = -2; firstStepsHidden = false;
     cam = null; mini = null; drag = null; pinch = null; pointers.clear();
     hideHudTip();
     const sv = loadSave();
@@ -1740,7 +1893,7 @@
 
   function resumeGame(sv) {
     document.body.classList.remove('starting');
-    undoStack = []; lastTurnSnap = null; lastReport = null;
+    undoStack = []; lastTurnSnap = null; lastReport = null; firstStepsHidden = false;
     G = sv.st; sel = (sv.sel != null && G.tiles[sv.sel]) ? sv.sel : -1; hover = -1;
     lastRatio = (sv.lastRatio === undefined ? null : sv.lastRatio); lastFinal = null; fx = []; layer = 'terrain';
     $('#start').classList.add('hide');
@@ -1766,7 +1919,7 @@
     document.body.classList.remove('starting');
     $('#start').classList.add('hide');
     clearSave();
-    undoStack = []; lastTurnSnap = null; lastReport = null;
+    undoStack = []; lastTurnSnap = null; lastReport = null; firstStepsHidden = false;
     G = S.createGame(originId, (Date.now() % 2147483647) || 20261228);
     sel = -1; hover = -1; layer = 'terrain'; fx = []; lastRatio = null; lastFinal = null;
     // 默认选中落邑之地
@@ -1790,6 +1943,7 @@
     buildLayerBar();
     renderLegend();
     bindHudTips();
+    $('#legend').addEventListener('click', e => { if (e.target.closest('#lgToggle')) toggleLegend(); });
     $('#btnEnd').addEventListener('click', endTurn);
     $('#btnHelp').addEventListener('click', () => { if (!$('#start').classList.contains('hide')) return; showHelp(); });
     $('#btnTowns').addEventListener('click', () => { if (!$('#start').classList.contains('hide')) return; showTowns(); });

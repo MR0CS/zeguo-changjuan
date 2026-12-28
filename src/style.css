@@ -505,3 +505,97 @@ body.starting .hud-tip{display:none !important;}
 @media (max-width:1180px){
   .modal.chronicle,.modal.towns{width:min(600px,94vw);}
 }
+
+/* ---------------- 体验优化第二批：图例折叠 / 水险色标 / 帮助目录 / 起步清单 ---------------- */
+/* 图例：右上可折叠（点「图例 ▾」），收展状态记在 localStorage；仅按钮接收指针，其余仍可穿透点地图 */
+#legend{padding:7px 12px 9px;}
+#legend .lg-toggle{
+  pointer-events:auto;display:inline-flex;align-items:center;gap:6px;background:none;border:none;
+  padding:0 2px 0 0;margin:0;color:var(--muted);font-size:10.5px;letter-spacing:.2em;line-height:1.5;
+  cursor:pointer;font-family:var(--sans);border-radius:2px;
+}
+#legend .lg-toggle:hover,#legend .lg-toggle:focus-visible{color:var(--gold2);outline:none;}
+#legend .lg-toggle:focus-visible{box-shadow:0 0 0 1px rgba(217,164,65,.55);}
+#legend .lg-toggle .lg-caret{font-style:normal;font-size:10px;color:var(--gold);letter-spacing:0;display:inline-block;min-width:9px;text-align:center;}
+#legend .lg-body{margin-top:7px;padding-top:7px;border-top:1px dashed rgba(46,70,59,.6);}
+#legend.collapsed{padding:5px 10px;}
+#legend.collapsed .lg-body{display:none;}
+
+/* 水险图例：0–50% 拉伸色带 + 六档刻度 */
+#legend .lg-haz{display:flex;flex-direction:column;gap:4px;}
+#legend .lg-haz-head{display:flex;justify-content:space-between;gap:12px;color:var(--muted);}
+#legend .lg-haz .haz-grad{display:block;width:100%;height:9px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.28);}
+#legend .lg-ticks{display:flex;justify-content:space-between;font-size:10px;color:var(--dim);line-height:1.3;letter-spacing:.01em;}
+#legend .lg-ticks span:last-child{color:#e58e78;}
+
+/* 帮助：头部页签 + 目录侧栏 */
+.modal.help{width:min(860px,94vw);max-height:86vh;display:flex;flex-direction:column;overflow:hidden;padding:22px 28px 18px;}
+.help-head{flex:0 0 auto;}
+.modal.help .m-title{margin-bottom:6px;}
+.help-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:2px 0 10px;}
+.help-tab{
+  background:transparent;border:none;border-bottom:2px solid transparent;color:var(--muted);
+  font-size:12.5px;letter-spacing:.12em;padding:7px 15px 8px;cursor:pointer;margin-bottom:-1px;
+  transition:color .13s,border-color .13s,background .13s;font-family:var(--sans);border-radius:2px 2px 0 0;
+}
+.help-tab:hover{color:var(--ink);background:rgba(217,164,65,.05);}
+.help-tab.on{color:var(--gold2);border-bottom-color:var(--gold);}
+.help-pane{flex:1 1 auto;min-height:160px;overflow-y:auto;padding:2px 8px 4px 2px;overscroll-behavior:contain;}
+.modal.help .m-actions{flex:0 0 auto;margin-top:10px;padding-top:12px;border-top:1px solid rgba(46,70,59,.55);}
+.modal.help .m-actions .btn-main{padding:9px 24px;font-size:14px;}
+
+/* 帮助 · 三分钟上手 */
+.help-lead{font-size:13px;line-height:1.9;color:#c9c2b0;margin:2px 0 11px;}
+.help-lead b{color:var(--gold2);font-weight:600;}
+.help-steps{display:flex;flex-direction:column;gap:8px;}
+.help-step{display:flex;gap:11px;align-items:flex-start;background:rgba(9,18,15,.52);border:1px solid var(--line);border-radius:2px;padding:9px 12px;}
+.help-step>i{
+  flex:0 0 22px;height:22px;border-radius:50%;border:1px solid rgba(217,164,65,.55);color:var(--gold2);
+  font-style:normal;font-size:12px;display:grid;place-items:center;margin-top:2px;font-family:var(--serif);
+}
+.help-step>div{font-size:12.5px;line-height:1.85;color:#c9c2b0;}
+.help-step b{color:#f0e8d2;font-weight:600;letter-spacing:.08em;}
+.help-step em{font-style:normal;color:var(--gold2);}
+.help-foot-note{margin-top:10px;font-size:11.5px;color:var(--dim);line-height:1.85;}
+
+/* 帮助 · 机制详解（左目录 + 右正文） */
+.help-cols{display:flex;gap:18px;align-items:flex-start;}
+.help-toc{position:sticky;top:0;flex:0 0 104px;display:flex;flex-direction:column;gap:2px;padding:4px 0 8px;z-index:1;}
+.help-toc-btn{
+  text-align:left;background:transparent;border:none;border-left:2px solid transparent;
+  padding:5px 8px 5px 10px;font-size:12px;letter-spacing:.04em;color:var(--muted);cursor:pointer;
+  line-height:1.5;border-radius:0 2px 2px 0;transition:all .12s;font-family:var(--sans);
+}
+.help-toc-btn:hover{color:var(--ink);background:rgba(217,164,65,.07);}
+.help-toc-btn.on{color:var(--gold2);border-left-color:var(--gold);background:rgba(217,164,65,.09);}
+.help-content{flex:1 1 auto;min-width:0;}
+.help-sec{padding-bottom:4px;margin-bottom:6px;border-bottom:1px dashed rgba(46,70,59,.45);}
+.help-sec:last-child{border-bottom:none;}
+.help-sec h3{margin:8px 0 6px;font-size:15.5px;}
+.help-sec h3::before{content:"§ ";color:var(--gold);font-size:12px;letter-spacing:0;}
+
+/* 开局头三幕：起步三事清单 */
+.first-steps{
+  margin:0 0 12px;padding:9px 12px 9px;border:1px solid rgba(217,164,65,.42);
+  background:rgba(217,164,65,.06);border-radius:2px;
+}
+.fs-head{display:flex;align-items:baseline;gap:8px;margin-bottom:5px;}
+.fs-head b{font-family:var(--serif);font-size:13.5px;letter-spacing:.16em;color:var(--gold2);font-weight:600;}
+.fs-head span{font-size:10.5px;color:var(--dim);letter-spacing:.03em;}
+.fs-hide{margin-left:auto;background:none;border:none;color:var(--dim);font-size:10.5px;cursor:pointer;padding:1px 3px;letter-spacing:.06em;}
+.fs-hide:hover{color:var(--gold2);}
+.fs-item{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.72;color:#cdc6b4;padding:2px 0;}
+.fs-item i{
+  flex:0 0 17px;height:17px;margin-top:2px;border:1px solid var(--line2);border-radius:50%;
+  display:grid;place-items:center;font-style:normal;font-size:10px;color:var(--muted);font-family:var(--sans);
+}
+.fs-item.done{color:var(--dim);}
+.fs-item.done i{border-color:rgba(143,190,114,.65);color:#9fd07f;background:rgba(143,190,114,.12);}
+.fs-item.done span{text-decoration:line-through;text-decoration-color:rgba(140,160,148,.55);}
+
+@media (max-width:760px){
+  .help-cols{flex-direction:column;gap:6px;}
+  .help-toc{position:static;flex:0 0 auto;flex-direction:row;flex-wrap:wrap;gap:4px;padding:0 0 4px;}
+  .help-toc-btn{border:1px solid var(--line2);border-left-width:1px;border-radius:11px;padding:3px 10px;font-size:11px;}
+  .help-toc-btn.on{border-color:var(--gold);}
+}
