@@ -97,13 +97,9 @@ const path = require('path');
   });
 
   const posOf = (tileId) => page.evaluate((tileId) => {
-    const g = window.__ZEGUO__.state; const t = g.tiles[tileId];
-    const wrap = document.querySelector('#mapWrap'), cvs = document.querySelector('#map');
-    const rect = cvs.getBoundingClientRect(); const W = wrap.clientWidth, H = wrap.clientHeight;
-    const mapW = Sim.HEXW * (Sim.COLS + 0.5), mapH = Sim.ROWSTEP * (Sim.ROWS - 1) + 2 * Sim.SIZE;
-    const sc = Math.min(1.16, (W - 14) / mapW, (H - 10) / mapH);
-    const ox = (W - mapW * sc) / 2 + Sim.HEXW * sc / 2, oy = (H - mapH * sc) / 2 + Sim.SIZE * sc;
-    return { x: rect.left + ox + t.x * sc, y: rect.top + oy + t.y * sc };
+    window.__ZEGUO__.focus(tileId);
+    const p = window.__ZEGUO__.screenOf(tileId);
+    return { x: p.x, y: p.y };
   }, tileId);
   const deselect = async () => { const x = page.locator('#side .x-btn'); if (await x.count()) { await x.click(); await page.waitForTimeout(50); } };
 
@@ -154,8 +150,8 @@ const path = require('path');
       const ok = await doPick(pk);
       if (!ok) { console.log('  action failed', JSON.stringify(pk)); await deselect(); break; }
     }
-    if (s.turn === 7 && !shots.t8) { shots.t8 = 1; await page.screenshot({ path: 'shots/111-mid-t8.png' }); }
-    if (s.turn === 20 && !shots.t20) { shots.t20 = 1; await page.screenshot({ path: 'shots/112-mid-t20.png' }); }
+    if (s.turn === 7 && !shots.t8) { shots.t8 = 1; await page.evaluate(() => window.__ZEGUO__.fit()); await page.waitForTimeout(260); await page.screenshot({ path: 'shots/111-mid-t8.png' }); }
+    if (s.turn === 20 && !shots.t20) { shots.t20 = 1; await page.evaluate(() => window.__ZEGUO__.fit()); await page.waitForTimeout(260); await page.screenshot({ path: 'shots/112-mid-t20.png' }); }
     if (await page.locator('#btnEnd').isEnabled()) { await page.click('#btnEnd'); await page.waitForTimeout(180); }
     await settleModals();
     if (await page.locator('.modal.ending').count()) break;

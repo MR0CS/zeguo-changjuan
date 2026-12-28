@@ -7,7 +7,7 @@
   'use strict';
 
   // ------------------------------------------------------------------ 基本常量
-  const ROWS = 12, COLS = 17, SIZE = 34;
+  const ROWS = 18, COLS = 24, SIZE = 34;
   const HEXW = Math.sqrt(3) * SIZE;       // 58.89 px
   const ROWSTEP = 1.5 * SIZE;             // 51 px
   const POP_NEED = 0.12;                  // 每万人每回合口粮
@@ -36,58 +36,70 @@
   }
 
   // ------------------------------------------------------------------ 地图数据
-  // 12×17 六边形地图（odd-r 偏移）。地形代号：
-  //   M 山地  H 丘陵  P 冲积平原  D 低洼湖沼地  W 湖泊湿地  E 河口三角洲
-  //   R 长江干流河道（占格）  T 支流河道（占格，见 TRIBUTARIES）
-  //   B 河滩地：不直接写在图里——凡紧邻河道（R/T）的冲积平原 / 低地，在 buildTiles 中自动化为河滩。
+  // ------------------------------------------------------------------ 地图数据
+  // 18×24 = 432 格六边形地图（odd-r 偏移）。TERR 只写基础地形：
+  //   M 山地  H 丘陵  P 冲积平原  D 低洼湖沼地  E 河口三角洲
+  // 河道（RIVER_PATH 长江干流 + TRIBUTARIES 十条支流）占格为 R / T；
+  // 紧邻河道的 P / D 在 buildTiles 中自动化为 B（河滩地）；LAKE_CELLS 的格子化为 W（湖泊湿地）。
   const TERR = [
-    'MMTTHHHMMMHHHHPPP',
-    'MMHTHHPHHHPPHPPPP',
-    'MHPPTPPPHHPPHPPPP',
-    'HPDDTPPPWWDPPPDPP',
-    'HPPDPTPPDPPPPPPPE',
-    'PDPPDTRPDPRRRPPPE',
-    'RRRPRRRRRDRPDRRRR',
-    'HDRRDPPDRRDPTPPPE',
-    'HDWWDPPPHWWPTWWWE',
-    'HWWWDPPDWWWTTWWWE',
-    'HTWTTPHHHWHTTPHHE',
-    'TTHMTTHTTTMTMHHME'
+    'MMMMPHHMMMMMMMPPPPPPPPPP',
+    'MMMMPHHMMMMMMHHPPPPPPPPP',
+    'MMPPPPPHPHHHHHPHHPPDDDDP',
+    'HHHHHHHPPPPHHHPHHPPDDDDP',
+    'HHHHHHHPPPPPDDDDDPPPDDPP',
+    'HPDDPPPPPPPPDDDDDHPPPPPP',
+    'HPDDDPPPPPPPDDDDDHPPPPPP',
+    'HPDDDPPPPPPPPPPPPPPPPPPP',
+    'HPDDDPPPPPPPPPPPPPPPPPPP',
+    'HHPPPPPHHHPPPPPPPPPPPPPE',
+    'HHPDDDDDDHPPPPPPHHPPPPHE',
+    'HHPPPPPPPPPDDDPPHHMDDDEE',
+    'PPDDPPPPPPPPPPPPHHMMPPEE',
+    'MMHHDDPPPPPPPPPPHMMMPPPE',
+    'MMHHDDPPPPPPPPPPHHHPPPEE',
+    'MMMHPPDDDHHPDDDDDHHDDMHH',
+    'MMMHPPHHHDDDDDDDDHHDDMHH',
+    'MMMHPPHHHPPHHHPPPHHMMMHH'
   ];
 
-  // 长江干流（西陵峡出 → 荆江曲流 → 武汉 → 九江 → 皖江 → 河口），自西向东占 21 格
-  const RIVER_PATH = [[6, 0], [6, 1], [6, 2], [7, 2], [7, 3], [6, 4], [6, 5], [6, 6], [5, 6], [6, 7], [6, 8], [7, 8], [7, 9], [6, 10], [5, 10], [5, 11], [5, 12], [6, 13], [6, 14], [6, 15], [6, 16]];
+  // 长江干流（出三峡 → 荆江曲流 → 城陵矶 → 武汉 → 九江 → 皖江 → 南京 → 河口），共 35 格
+  const RIVER_PATH = [[8, 0], [8, 1], [8, 2], [8, 3], [9, 3], [10, 4], [10, 5], [9, 5], [8, 6], [8, 7], [9, 7], [8, 8], [8, 9], [8, 10], [7, 10], [8, 11], [8, 12], [9, 12], [10, 13], [10, 14], [10, 15], [9, 15], [8, 16], [8, 17], [8, 18], [9, 18], [8, 19], [7, 19], [7, 20], [8, 21], [8, 22], [9, 22], [10, 22], [10, 23], [11, 23]];
 
-  // 支流河道（占格，汇入长江干流或湖泊）
+  // 十条支流（占格，汇入干流或湖泊）
   const TRIBUTARIES = {
-    han: [[0, 2], [0, 3], [1, 3], [2, 4], [3, 4], [4, 5], [5, 5]],
-    xiang: [[11, 5], [11, 4], [10, 4], [10, 3]],
-    yuan: [[11, 0], [11, 1], [10, 1]],
-    gan: [[11, 7], [11, 8], [11, 9]],
-    xin: [[11, 11], [10, 11], [9, 11]],
-    qingyi: [[10, 12], [9, 12], [8, 12], [7, 12]]
+    han: [[0, 2], [0, 3], [0, 4], [1, 4], [2, 5], [2, 6], [3, 6], [4, 7], [4, 8], [5, 8], [6, 9], [7, 9]],
+    yuan: [[17, 1], [16, 2], [16, 3], [15, 3], [14, 4], [14, 5]],
+    zi: [[17, 4], [16, 5], [15, 5]],
+    xiang: [[17, 5], [16, 6], [16, 7], [15, 7]],
+    xiu: [[11, 10], [12, 11], [12, 12], [13, 12]],
+    gan: [[17, 11], [17, 12], [17, 13], [17, 14], [16, 15]],
+    fu: [[17, 17], [16, 17], [16, 16], [15, 16]],
+    xin: [[16, 19], [15, 18], [14, 18], [14, 17]],
+    qingyi: [[12, 18], [11, 18], [10, 18], [9, 17]],
+    wusong: [[14, 23], [13, 23], [12, 23]]
   };
-  const RIVER_NAMES = { chang: '长江干流', han: '汉水', xiang: '湘江', yuan: '沅水', gan: '赣江', xin: '信江', qingyi: '青弋江' };
+  const RIVER_NAMES = { chang: '长江干流', han: '汉水', yuan: '沅水', zi: '资水', xiang: '湘江', xiu: '修水', gan: '赣江', fu: '抚河', xin: '信江', qingyi: '青弋江', wusong: '吴淞江' };
 
   const LAKE_CELLS = {
-    dongting: { name: '洞庭湖', cells: [[8, 2], [8, 3], [9, 1], [9, 2], [9, 3], [10, 2]], labelAt: [2.1, 8.95] },
-    poyang: { name: '鄱阳湖', cells: [[8, 9], [8, 10], [9, 8], [9, 9], [9, 10], [10, 9]], labelAt: [8.95, 8.95] },
-    taihu: { name: '太湖', cells: [[8, 13], [8, 14], [8, 15], [9, 13], [9, 14], [9, 15]], labelAt: [14.15, 8.55] },
-    chaohu: { name: '巢湖', cells: [[3, 8], [3, 9]], labelAt: [8.15, 3.05] }
+    dongting: { name: '洞庭湖', cells: [[11, 5], [11, 6], [11, 7], [12, 4], [12, 5], [12, 6], [12, 7], [12, 8], [13, 5], [13, 6], [13, 7], [13, 8], [14, 6], [14, 7]], labelAt: [6.05, 12.2] },
+    poyang: { name: '鄱阳湖', cells: [[12, 14], [12, 15], [13, 13], [13, 14], [13, 15], [14, 13], [14, 14], [14, 15], [14, 16], [15, 14], [15, 15]], labelAt: [13.75, 13.55] },
+    taihu: { name: '太湖', cells: [[12, 20], [12, 21], [13, 19], [13, 20], [13, 21], [13, 22], [14, 19], [14, 20], [14, 21], [15, 20], [15, 21]], labelAt: [20.1, 13.55] },
+    chaohu: { name: '巢湖', cells: [[4, 13], [4, 14], [5, 13], [5, 14]], labelAt: [13.2, 4.62] },
+    honghu: { name: '洪湖', cells: [[6, 3], [7, 3], [7, 4]], labelAt: [3.05, 6.62] }
   };
 
   const REGIONS = [
-    { id: 0, name: '江汉平原', short: '江汉', labelAt: [2.75, 1.05] },
-    { id: 1, name: '洞庭湖平原', short: '洞庭', labelAt: [2.1, 11.4] },
-    { id: 2, name: '鄱阳湖—赣江下游', short: '鄱阳', labelAt: [8.15, 11.4] },
-    { id: 3, name: '皖江—巢湖', short: '皖江', labelAt: [8.3, 1.05] },
-    { id: 4, name: '太湖—长江三角洲', short: '太湖', labelAt: [13.55, 10.6] }
+    { id: 0, name: '江汉平原', short: '江汉', labelAt: [3.6, 2.8] },
+    { id: 1, name: '洞庭湖平原', short: '洞庭', labelAt: [3.4, 17.4] },
+    { id: 2, name: '鄱阳湖—赣江下游', short: '鄱阳', labelAt: [12.3, 17.4] },
+    { id: 3, name: '皖江—巢湖', short: '皖江', labelAt: [12.7, 1.55] },
+    { id: 4, name: '太湖—长江三角洲', short: '太湖', labelAt: [20.3, 5.5] }
   ];
 
   function regionOf(r, c) {
-    if (c <= 5) return r <= 5 ? 0 : 1;
-    if (c <= 11) return r <= 5 ? 3 : 2;
-    return r <= 2 ? 3 : 4;
+    if (c <= 9) return r <= 8 ? 0 : 1;
+    if (c <= 16) return r <= 8 ? 3 : 2;
+    return r <= 3 ? 3 : 4;
   }
 
   const TERRAIN_NAMES = { M: '山地', H: '丘陵', P: '冲积平原', D: '低洼湖沼地', W: '湖泊湿地', E: '河口三角洲', B: '河滩地', R: '大江河道', T: '支流河道' };
@@ -250,7 +262,7 @@
     for (const k of Object.keys(TRIBUTARIES)) for (const [r, c] of TRIBUTARIES[k]) riverOwner[r + ',' + c] = k;
 
     const riverCells = [];
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (TERR[r][c] === 'R' || TERR[r][c] === 'T') riverCells.push({ r, c });
+    Object.keys(riverOwner).forEach(k => { const [r, c] = k.split(',').map(Number); if (r >= 0 && r < ROWS && c >= 0 && c < COLS) riverCells.push({ r, c }); });
     const lakeCells = [], lakeCellKey = {};
     Object.keys(LAKE_CELLS).forEach(k => LAKE_CELLS[k].cells.forEach(([r, c]) => { lakeCells.push({ r, c, k }); lakeCellKey[r + ',' + c] = k; }));
 
@@ -263,9 +275,10 @@
         let terrain = terra;
         // 河滩地：紧邻河道的冲积平原 / 低洼地
         if (dRiver === 1 && (terra === 'P' || terra === 'D')) terrain = 'B';
+        const riverKey = riverOwner[r + ',' + c] || null;
+        if (riverKey) terrain = riverKey === 'chang' ? 'R' : 'T';
         const lakeId = lakeCellKey[r + ',' + c] || null;
         if (lakeId) terrain = 'W';
-        const riverKey = riverOwner[r + ',' + c] || null;
 
         let dLake = 99;
         for (const lc of lakeCells) { const d = hexDistRC(r, c, lc.r, lc.c); if (d < dLake) dLake = d; }
@@ -384,7 +397,7 @@
     for (const t of tiles) if (isOwned(state, t)) supply0 += analyzeTile(state, t).y;
     const need0 = state.pop * POP_NEED;
     if (supply0 < need0 * 1.05) {
-      state.pop = Math.max(8, +(supply0 / POP_NEED / 1.05).toFixed(1));
+      state.pop = Math.max(6, +(supply0 / POP_NEED / 1.05).toFixed(1));
       state.metrics.maxPop = state.pop;
     }
     state.gpMax = gpMaxOf(state);
@@ -1107,7 +1120,7 @@
   // ------------------------------------------------------------------ 存档
   function serialize(state) {
     return JSON.stringify({
-      v: 2, seed: state.seed, rng: state._rng.getState(), originId: state.originId,
+      v: 3, seed: state.seed, rng: state._rng.getState(), originId: state.originId,
       turn: state.turn, ended: state.ended, tiles: state.tiles,
       regions: state.regions.map(r => ({ id: r.id, survey: r.survey })),
       pop: state.pop, gp: state.gp, gpMax: state.gpMax,
@@ -1118,7 +1131,7 @@
   function deserialize(json) {
     try {
       const d = JSON.parse(json);
-      if (!d || d.v !== 2 || !Array.isArray(d.tiles) || d.tiles.length !== ROWS * COLS) return null;
+      if (!d || d.v !== 3 || !Array.isArray(d.tiles) || d.tiles.length !== ROWS * COLS) return null;
       const state = {
         seed: d.seed, _rng: mulberry32(d.seed), originId: d.originId, turn: d.turn, ended: d.ended,
         tiles: d.tiles,

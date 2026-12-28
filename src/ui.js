@@ -15,7 +15,12 @@
 
   let G = null;
   let sel = -1, hover = -1, layer = 'terrain';
-  let geo = null;               // {dpr, W, H, sc, ox, oy}
+  let geo = null;               // {dpr, W, H, mapW, mapH, x0, y0}
+  let cam = null;               // 视角：{ x, y, zoom }（地图坐标 + 每地图像素对应多少屏幕像素）
+  let mini = null;              // 缩略图 { el, ctx, base, w, h, dpr, sc }
+  let drag = null, pinch = null, saveTimer = 0;
+  const pointers = new Map();
+  const ZOOM_MAX = 2.6, MINI_W = 176;
   let fx = [];                  // flood/drought flashes
   let rafId = 0;
   let modalOpen = false;
@@ -27,10 +32,13 @@
   let undoStack = [];
 
   // ------------------------------------------------------------ 本地存档（续卷）
-  const SAVE_KEY = 'zeguo.changjuan.save.v2';
+  const SAVE_KEY = 'zeguo.changjuan.save.v3';
   function saveNow() {
     if (!G || modalOpen) return;
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ state: S.serialize(G), sel, lastRatio })); } catch (e) { /* 忽略隐私模式等异常 */ }
+    try {
+      const c = cam ? { x: +cam.x.toFixed(1), y: +cam.y.toFixed(1), zoom: +cam.zoom.toFixed(4) } : null;
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ state: S.serialize(G), sel, lastRatio, cam: c }));
+    } catch (e) { /* 忽略隐私模式等异常 */ }
   }
   function loadSave() {
     try {
@@ -39,10 +47,11 @@
       const o = JSON.parse(raw);
       const st = S.deserialize(o.state);
       if (!st || st.ended) return null;
-      return { st, sel: o.sel, lastRatio: o.lastRatio };
+      return { st, sel: o.sel, lastRatio: o.lastRatio, cam: o.cam || null };
     } catch (e) { return null; }
   }
   function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+  function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { if (G && !modalOpen) saveNow(); }, 200); }
 
   // ------------------------------------------------------------ 调色板
   const WILD_COL = { M: '#2b3731', H: '#36432f', P: '#3d4b37', D: '#2a433e', W: '#17485a', E: '#1f4a50', B: '#5a5a40' };
@@ -85,33 +94,87 @@
     return { a, r: a, approx: false };
   }
 
-  // ------------------------------------------------------------ 几何
+  // ------------------------------------------------------------ 几何与视角
+  // 地图内容盒：地片中心 x ∈ [0, HEXW*(COLS-0.5)]，外扩半格为边界
+  function mapBox() {
+    return { x0: -S.HEXW / 2, y0: -S.SIZE, w: S.HEXW * (S.COLS + 0.5), h: S.ROWSTEP * (S.ROWS - 1) + 2 * S.SIZE };
+  }
+  function fitZoom() { return Math.min((geo.W - 24) / geo.mapW, (geo.H - 24) / geo.mapH); }
+  function zoomMin() { return fitZoom() * 0.94; }
+  function clampCam(c) {
+    const z = c.zoom, hw = geo.W / (2 * z), hh = geo.H / (2 * z);
+    const b = mapBox(), pad = 26 / z;
+    if (b.w <= 2 * (hw - pad)) c.x = b.x0 + b.w / 2;
+    else c.x = clamp(c.x, b.x0 + hw - pad, b.x0 + b.w - hw + pad);
+    if (b.h <= 2 * (hh - pad)) c.y = b.y0 + b.h / 2;
+    else c.y = clamp(c.y, b.y0 + hh - pad, b.y0 + b.h - hh + pad);
+    return c;
+  }
   function computeGeo() {
-    const dpr = window.devicePixelRatio || 1;
-    const W = wrap.clientWidth, H = wrap.clientHeight;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.max(1, wrap.clientWidth), H = Math.max(1, wrap.clientHeight);
     cvs.width = Math.max(1, Math.round(W * dpr));
     cvs.height = Math.max(1, Math.round(H * dpr));
-    const mapW = S.HEXW * (S.COLS + 0.5), mapH = S.ROWSTEP * (S.ROWS - 1) + 2 * S.SIZE;
-    const sc = Math.min(1.16, (W - 14) / mapW, (H - 10) / mapH);
-    geo = { dpr, W, H, sc, ox: (W - mapW * sc) / 2 + S.HEXW / 2 * sc, oy: (H - mapH * sc) / 2 + S.SIZE * sc };
+    const b = mapBox();
+    geo = { dpr, W, H, mapW: b.w, mapH: b.h, x0: b.x0, y0: b.y0 };
+    if (!cam) cam = { x: b.x0 + b.w / 2, y: b.y0 + b.h / 2, zoom: fitZoom() };
+    cam.zoom = clamp(cam.zoom, zoomMin(), ZOOM_MAX);
+    clampCam(cam);
   }
-  const px = t => geo.ox + t.x * geo.sc;
-  const py = t => geo.oy + t.y * geo.sc;
   function frac(c, r) { // 地图内部坐标（与 tile.x / tile.y 同域）
     return { x: S.HEXW * (c + 0.5 * (Math.floor(r) & 1)), y: S.ROWSTEP * r };
   }
-
+  // 把地片移入视野（若已在中央区域则不动）
+  function ensureVisible(t) {
+    if (!geo || !cam || !t) return;
+    const hw = geo.W / (2 * cam.zoom), hh = geo.H / (2 * cam.zoom);
+    const m = 0.62;
+    if (Math.abs(t.x - cam.x) > hw * m || Math.abs(t.y - cam.y) > hh * m) { cam.x = t.x; cam.y = t.y; clampCam(cam); }
+  }
+  function centerOn(tile, zoom) {
+    if (!tile || !geo) return;
+    if (zoom) cam.zoom = clamp(zoom, zoomMin(), ZOOM_MAX);
+    cam.x = tile.x; cam.y = tile.y; clampCam(cam);
+  }
+  // 以屏幕某点为锚缩放
+  function zoomAt(clientX, clientY, nz) {
+    if (!geo || !G) return;
+    const rect = cvs.getBoundingClientRect();
+    const sx = clientX - rect.left, sy = clientY - rect.top;
+    const z0 = cam.zoom, z1 = clamp(nz, zoomMin(), ZOOM_MAX);
+    if (Math.abs(z1 - z0) < 1e-6) return;
+    const mx = (sx - geo.W / 2) / z0 + cam.x, my = (sy - geo.H / 2) / z0 + cam.y;
+    cam.zoom = z1;
+    cam.x = mx - (sx - geo.W / 2) / z1;
+    cam.y = my - (sy - geo.H / 2) / z1;
+    clampCam(cam);
+    draw(); updateMinimap();
+    scheduleSave();
+  }
+  function zoomCenter(f) {
+    if (!geo) return;
+    const r = cvs.getBoundingClientRect();
+    zoomAt(r.left + geo.W / 2, r.top + geo.H / 2, cam.zoom * f);
+  }
+  function fitAll() {
+    if (!geo) return;
+    const b = mapBox();
+    cam.zoom = fitZoom();
+    cam.x = b.x0 + b.w / 2; cam.y = b.y0 + b.h / 2;
+    clampCam(cam);
+    if (G) { draw(); updateMinimap(); scheduleSave(); }
+  }
   function tileAt(clientX, clientY) {
     if (!geo || !G) return -1;
     const rect = cvs.getBoundingClientRect();
-    const mx = (clientX - rect.left - geo.ox) / geo.sc;
-    const my = (clientY - rect.top - geo.oy) / geo.sc;
+    const mx = (clientX - rect.left - geo.W / 2) / cam.zoom + cam.x;
+    const my = (clientY - rect.top - geo.H / 2) / cam.zoom + cam.y;
     let best = -1, bd = 1e9;
     for (const t of G.tiles) {
-      const d = Math.hypot(t.x - mx, t.y - my);
+      const dx = t.x - mx, dy = t.y - my; const d = dx * dx + dy * dy;
       if (d < bd) { bd = d; best = t.id; }
     }
-    return bd <= S.SIZE * 0.98 ? best : -1;
+    return bd <= S.SIZE * S.SIZE * 1.04 ? best : -1;
   }
 
   // ------------------------------------------------------------ 绘制：基础图元
@@ -141,21 +204,23 @@
 
   // ------------------------------------------------------------ 绘制：主函数
   function draw() {
-    if (!geo || !G) return;
-    const { dpr, sc, ox, oy } = geo;
+    if (!geo || !G || !cam) return;
+    const { dpr, W, H } = geo;
+    const z = cam.zoom;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cvs.width, cvs.height);
-    ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * ox, dpr * oy);
+    ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (W / 2 - cam.x * z), dpr * (H / 2 - cam.y * z));
 
-    // 底纹：极淡的经纬网格
+    // 底纹：极淡的经纬网格（覆盖全图并外扩）
+    const box = mapBox();
     ctx.save();
     ctx.strokeStyle = 'rgba(120,170,150,0.035)';
     ctx.lineWidth = 1;
-    for (let gx = -S.HEXW * 2; gx < S.HEXW * (S.COLS + 4); gx += 118) {
-      ctx.beginPath(); ctx.moveTo(gx, -60); ctx.lineTo(gx, S.ROWSTEP * S.ROWS + 60); ctx.stroke();
+    for (let gx = box.x0 - 236; gx < box.x0 + box.w + 236; gx += 118) {
+      ctx.beginPath(); ctx.moveTo(gx, box.y0 - 120); ctx.lineTo(gx, box.y0 + box.h + 120); ctx.stroke();
     }
-    for (let gy = -60; gy < S.ROWSTEP * S.ROWS + 80; gy += 102) {
-      ctx.beginPath(); ctx.moveTo(-80, gy); ctx.lineTo(S.HEXW * (S.COLS + 4), gy); ctx.stroke();
+    for (let gy = box.y0 - 120; gy < box.y0 + box.h + 120; gy += 102) {
+      ctx.beginPath(); ctx.moveTo(box.x0 - 120, gy); ctx.lineTo(box.x0 + box.w + 120, gy); ctx.stroke();
     }
     ctx.restore();
 
@@ -285,6 +350,8 @@
       ctx.lineWidth = 2; ctx.stroke();
       ctx.restore();
     }
+
+    updateMinimap();
   }
 
   function drawTerrainGlyph(t) {
@@ -442,27 +509,32 @@
   }
 
   const REGION_LABELS = [
-    { text: '江 汉 平 原', c: 2.75, r: 1.05, size: 14 },
-    { text: '洞 庭 湖 平 原', c: 2.35, r: 11.45, size: 13 },
-    { text: '鄱 阳 湖 — 赣 江 下 游', c: 8.3, r: 11.45, size: 12 },
-    { text: '皖 江 — 巢 湖', c: 8.45, r: 1.05, size: 13 },
-    { text: '太 湖 — 长 江 三 角 洲', c: 13.75, r: 10.62, size: 12 }
+    { text: '江 汉 平 原', c: 4.2, r: 2.42, size: 14 },
+    { text: '洞 庭 湖 平 原', c: 4.0, r: 17.42, size: 13 },
+    { text: '鄱 阳 湖 — 赣 江 下 游', c: 12.8, r: 17.42, size: 12 },
+    { text: '皖 江 — 巢 湖', c: 12.0, r: 7.42, size: 13 },
+    { text: '太 湖 — 长 江 三 角 洲', c: 20.3, r: 5.5, size: 12 }
   ];
   const LAKE_LABELS = [
-    { text: '洞庭湖', c: 2.1, r: 8.95, size: 11 },
-    { text: '鄱阳湖', c: 8.95, r: 8.95, size: 11 },
-    { text: '太湖', c: 14.15, r: 8.55, size: 11 },
-    { text: '巢湖', c: 8.15, r: 3.05, size: 10 }
+    { text: '洞庭湖', c: 6.05, r: 12.22, size: 12 },
+    { text: '鄱阳湖', c: 13.72, r: 13.55, size: 12 },
+    { text: '太湖', c: 19.52, r: 13.52, size: 12 },
+    { text: '巢湖', c: 13.74, r: 4.52, size: 10 },
+    { text: '洪湖', c: 3.66, r: 6.55, size: 9.5 }
   ];
   const RIVER_LABELS = [
-    { text: '长  江', c: 11.3, r: 4.52, size: 11.5 },
-    { text: '荆 江', c: 4.05, r: 6.62, size: 9.5 },
-    { text: '汉 水', c: 3.1, r: 1.55, size: 10 },
-    { text: '湘 江', c: 4.55, r: 10.62, size: 10 },
-    { text: '沅 水', c: 0.68, r: 10.4, size: 9.5 },
-    { text: '赣 江', c: 8.5, r: 11.32, size: 10 },
-    { text: '信 江', c: 11.62, r: 10.5, size: 9.5 },
-    { text: '青弋江', c: 12.5, r: 8.5, size: 9.5 }
+    { text: '长  江', c: 16.55, r: 7.5, size: 12 },
+    { text: '荆 江', c: 3.62, r: 9.55, size: 9.5 },
+    { text: '汉 水', c: 6.38, r: 3.55, size: 10 },
+    { text: '沅 水', c: 2.0, r: 15.55, size: 9.5 },
+    { text: '资 水', c: 5.0, r: 16.55, size: 8.5 },
+    { text: '湘 江', c: 6.72, r: 16.58, size: 9.5 },
+    { text: '修 水', c: 11.2, r: 11.5, size: 8.5 },
+    { text: '赣 江', c: 12.9, r: 16.55, size: 9.5 },
+    { text: '抚 河', c: 16.82, r: 15.55, size: 8.5 },
+    { text: '信 江', c: 18.15, r: 13.55, size: 8.5 },
+    { text: '青弋江', c: 18.3, r: 10.55, size: 9 },
+    { text: '吴淞江', c: 23.42, r: 12.55, size: 8 }
   ];
 
   function drawRegionLabels() {
@@ -471,9 +543,13 @@
     for (const l of REGION_LABELS) {
       const p = frac(l.c, l.r);
       ctx.font = `600 ${l.size}px "Noto Serif SC","Songti SC","SimSun",serif`;
+      ctx.shadowColor = 'rgba(3,8,7,0.95)'; ctx.shadowBlur = 7;
+      ctx.fillStyle = 'rgba(240,230,206,0.62)';
+      ctx.fillText(l.text, p.x, p.y);
+      ctx.shadowBlur = 0;
       ctx.fillStyle = 'rgba(5,12,10,0.55)';
       ctx.fillText(l.text, p.x + 1, p.y + 1.2);
-      ctx.fillStyle = 'rgba(236,226,204,0.40)';
+      ctx.fillStyle = 'rgba(244,234,210,0.66)';
       ctx.fillText(l.text, p.x, p.y);
     }
     ctx.restore();
@@ -482,6 +558,7 @@
   function drawWaterLabels() {
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(3,10,12,0.85)'; ctx.shadowBlur = 5;
     for (const l of LAKE_LABELS) {
       const p = frac(l.c, l.r);
       ctx.font = `italic ${l.size}px "Noto Serif SC","Songti SC","SimSun",serif`;
@@ -651,29 +728,162 @@
     tip.style.left = x + 'px'; tip.style.top = y + 'px';
   }
 
-  cvs.addEventListener('mousemove', e => {
-    if (!G || modalOpen) return;
+  // ------------------------------------------------------------ 缩略图
+  function setupMinimap() {
+    if (!geo || !G) return;
+    const el = $('#minimap');
+    if (!el) return;
+    const w = MINI_W, h = Math.round(MINI_W * geo.mapH / geo.mapW);
+    el.style.height = h + 'px';
+    const dpr = 2;
+    el.width = w * dpr; el.height = h * dpr;
+    const mctx = el.getContext('2d');
+    const sc = w / geo.mapW;
+    const b = mapBox();
+    const off = document.createElement('canvas'); off.width = el.width; off.height = el.height;
+    const octx = off.getContext('2d');
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    octx.fillStyle = '#07100d'; octx.fillRect(0, 0, w, h);
+    octx.save();
+    octx.translate(-b.x0 * sc, -b.y0 * sc); octx.scale(sc, sc);
+    for (const t of G.tiles) {
+      const water = t.terrain === 'R' || t.terrain === 'T';
+      let col;
+      if (water) col = WATER_COL[t.terrain];
+      else if (t.use === 'wetland' || t.terrain === 'W') col = '#175070';
+      else if (t.use === 'wild') col = WILD_COL[t.terrain];
+      else if (t.use === 'paddy') col = '#4f8050';
+      else if (t.use === 'dry') col = '#8c794c';
+      else if (t.use === 'polder') col = '#4a968c';
+      else col = '#5c7150';
+      octx.fillStyle = col;
+      octx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (30 + 60 * i) * RAD;
+        const qx = t.x + Math.cos(a) * (S.SIZE - 0.4), qy = t.y + Math.sin(a) * (S.SIZE - 0.4);
+        if (i === 0) octx.moveTo(qx, qy); else octx.lineTo(qx, qy);
+      }
+      octx.closePath(); octx.fill();
+    }
+    octx.restore();
+    mini = { el, ctx: mctx, base: off, w, h, dpr, sc };
+    updateMinimap();
+  }
+
+  function updateMinimap() {
+    if (!mini || !G || !geo || !cam) return;
+    const { ctx: m, base, w, h, dpr, sc } = mini;
+    m.setTransform(1, 0, 0, 1, 0, 0);
+    m.clearRect(0, 0, w * dpr, h * dpr);
+    m.drawImage(base, 0, 0);
+    m.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const b = mapBox();
+    // 未探明之地压暗（迷雾）
+    m.fillStyle = 'rgba(5,12,10,0.82)';
+    const rr = Math.max(3.4, S.SIZE * sc * 1.05);
+    for (const t of G.tiles) {
+      if (S.isVisible(G, t)) continue;
+      m.beginPath(); m.arc((t.x - b.x0) * sc, (t.y - b.y0) * sc, rr, 0, TAU); m.fill();
+    }
+    // 聚落金点
+    for (const t of G.tiles) {
+      if (t.settle <= 0) continue;
+      m.fillStyle = '#f0c56d';
+      m.beginPath(); m.arc((t.x - b.x0) * sc, (t.y - b.y0) * sc, 2.1, 0, TAU); m.fill();
+    }
+    // 当前视野框
+    const vw = geo.W / cam.zoom, vh = geo.H / cam.zoom;
+    const rx = (cam.x - vw / 2 - b.x0) * sc, ry = (cam.y - vh / 2 - b.y0) * sc;
+    m.fillStyle = 'rgba(244,212,137,0.07)';
+    m.fillRect(rx, ry, vw * sc, vh * sc);
+    m.strokeStyle = 'rgba(244,212,137,0.95)'; m.lineWidth = 1.4;
+    m.strokeRect(Math.round(rx) + 0.5, Math.round(ry) + 0.5, Math.round(vw * sc), Math.round(vh * sc));
+  }
+
+  function minimapJump(e) {
+    if (!geo || !G || !mini) return;
+    const rect = mini.el.getBoundingClientRect();
+    const k = mini.w / rect.width;
+    const px_ = (e.clientX - rect.left) * k / mini.sc;
+    const py_ = (e.clientY - rect.top) * k / mini.sc;
+    const b = mapBox();
+    cam.x = b.x0 + px_; cam.y = b.y0 + py_;
+    clampCam(cam); draw(); updateMinimap(); scheduleSave();
+  }
+
+  // ------------------------------------------------------------ 地图交互：拖动平移、滚轮缩放、悬停、点选
+  cvs.addEventListener('pointerdown', e => {
+    if (!G || modalOpen || !cam) return;
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) {}
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinch = { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), zoom: cam.zoom, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+      drag = null;
+    }
+  });
+  cvs.addEventListener('pointermove', e => {
+    if (!G || modalOpen || !cam) return;
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, pinch.zoom * d / pinch.d);
+      return;
+    }
+    if (drag) {
+      if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) {
+        drag.moved = true; cvs.classList.add('dragging'); $('#tip').style.display = 'none'; hover = -1;
+      }
+      if (drag.moved) {
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        drag.x = e.clientX; drag.y = e.clientY;
+        cam.x -= dx / cam.zoom; cam.y -= dy / cam.zoom;
+        clampCam(cam); draw(); updateMinimap();
+        return;
+      }
+    }
     const id = tileAt(e.clientX, e.clientY);
     const vis = id >= 0 && S.isVisible(G, G.tiles[id]);
     const hv = vis ? id : -1;
-    if (hv !== hover) {
-      hover = hv;
-      draw();
-    }
+    if (hv !== hover) { hover = hv; draw(); }
     showTip(id, e.clientX, e.clientY);
   });
-  cvs.addEventListener('mouseleave', () => {
+  function endPointer(e) {
+    if (pointers.has(e.pointerId)) pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (e.type === 'pointerup') {
+      if (drag && !drag.moved && G && !modalOpen) {
+        const id = tileAt(e.clientX, e.clientY);
+        if (id >= 0) {
+          if (!S.isVisible(G, G.tiles[id])) toast('云雾未开：须在聚落视野之内方可探明', true);
+          else { sel = id; renderAll(); }
+        }
+      }
+      if (drag && drag.moved) scheduleSave();
+      if (pointers.size === 0) { drag = null; cvs.classList.remove('dragging'); }
+    } else {
+      if (drag && drag.moved) scheduleSave();
+      drag = null; cvs.classList.remove('dragging');
+    }
+  }
+  cvs.addEventListener('pointerup', endPointer);
+  cvs.addEventListener('pointercancel', endPointer);
+  cvs.addEventListener('pointerleave', () => {
+    if (drag) return;
     hover = -1; $('#tip').style.display = 'none'; if (G) draw();
   });
-  cvs.addEventListener('click', e => {
-    if (!G || modalOpen) return;
-    const id = tileAt(e.clientX, e.clientY);
-    if (id < 0) return;
-    if (!S.isVisible(G, G.tiles[id])) { toast('云雾未开：须在聚落视野之内方可探明', true); return; }
-    sel = id; renderAll();
-  });
+  cvs.addEventListener('wheel', e => {
+    if (!G || modalOpen || !cam) return;
+    e.preventDefault();
+    const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
+    const f = Math.exp(-dy * 0.0015);
+    zoomAt(e.clientX, e.clientY, cam.zoom * f);
+  }, { passive: false });
 
-  // ------------------------------------------------------------ 渲染：HUD 与底栏
+  // ------------------------------------------------------------ 渲染：HUD 与底栏  // ------------------------------------------------------------ 渲染：HUD 与底栏
   function renderHUD() {
     if (!G) return;
     if (G.ended) {
@@ -854,7 +1064,8 @@
       <div class="sec"><div class="sec-h">五 区 大 势</div>${rows}</div>
       <div class="tips">
         <b>治理要诀</b><br>
-        · 长江干流与汉水、湘江、沅水、赣江、信江、青弋江各占一格：水道不可垦殖，只收舟楫渔捞之利；两岸河滩地最宜稻作，而洪险为诸地形之最。<br>
+        · 全图 18×24 共 432 格：长江干流 35 格，另有汉水、沅水、资水、湘江、修水、赣江、抚河、信江、青弋江、吴淞江十条支流各占格子。水道不可垦殖，只收舟楫渔捞之利；两岸河滩地最宜稻作，而洪险为诸地形之最。<br>
+        · 地图可<em>拖动平移</em>、<em>滚轮缩放</em>（或键盘 + / − / 0）；点右下缩略图可跳转视角，「全」字按钮看全图。<br>
         · 聚落为根本：一级辖其周围 1 格（可开垦）、视野 2 格；二级辖 2 格、视野 3 格；三级辖 3 格、视野 4 格。辖域之外不可开垦。<br>
         · 欲拓土：在视野内、辖域外的荒地上「立邑建聚落」（3 力），或把旧邑「升格」（2 力）；邑之四周随之而明。<br>
         · 水田喜水亦畏水：近河湖则丰，遇洪涝则损；离水远者须凿陂塘方能保收。<br>
@@ -961,7 +1172,7 @@
         <span class="sw"><i style="background:#17485a"></i>湖沼</span>
         <span class="sw"><i style="background:#5a5a40"></i>河滩地</span>
         <span class="sw"><i style="background:#2b3731"></i>山野</span>
-      </div><div class="lg-note">长江干流与六条支流各占一格；两岸<b>河滩地</b>最宜稻作而洪险最高。金弧为堤、蓝点陂塘、金徽聚落；红「!」决口、橙「危」将溃。</div>`;
+      </div><div class="lg-note">长江干流与十条支流各占一格；两岸<b>河滩地</b>最宜稻作而洪险最高。金弧为堤、蓝点陂塘、金徽聚落；红「!」决口、橙「危」将溃。</div>`;
     } else if (layer === 'flood') {
       const stor = G ? S.storageOf(G) : 0;
       const amp = 1 + S.FLOOD_AMP_K * stor * (G ? G.mods.storageWeight : 1);
@@ -1132,7 +1343,7 @@
         <p style="font-size:13px;line-height:1.95;color:#c9c2b0;margin:0 0 4px;">你以「流域治理者」之眼，在一个六边形地片上经营长江中下游以数百年为一幕的岁时：从距今一万年的稻作萌芽，到公元 1500 年的圩田时代，共 30 幕。你不直接驱使农户，而是以有限的<em>治理力</em>引导垦殖、水利、聚落与考古调查；水则以其自身的规律回应你。</p>
         <h3>山川：河道、河滩与湖泊</h3>
         <ul>
-          <li>全图 12×17 共 204 格。长江干流与六条支流不再是一条细线，而是<em>各占一格</em>：干流自西向东 21 格（过荆江曲流、武汉、九江、皖江至河口），支流有汉水、湘江、沅水、赣江、信江、青弋江。</li>
+          <li>全图 <em>18×24 共 432 格</em>。长江干流与十条支流不再是一条细线，而是<em>各占一格</em>：干流自西向东 35 格（出三峡后的荆江曲流、城陵矶、武汉、九江、皖江、南京至河口）；支流有汉水、沅水、资水、湘江、修水、赣江、抚河、信江、青弋江、吴淞江；另有洞庭、鄱阳、太湖、巢湖、洪湖五片湖面。</li>
           <li><em>江河水道</em>：不可垦殖、立邑或筑堤；舟楫渔捞自有微利，不忧水旱。</li>
           <li><em>河滩地</em>：凡紧邻河道的冲积平原 / 低地自动化为河滩。水滨新淤，最宜稻作，旱损几可忽略；但地势低、紧贴河道，<em>洪险为诸地形之最</em>。可围圩、可立邑，亦宜退田还滩。</li>
         </ul>
@@ -1145,6 +1356,7 @@
         </ul>
         <h3>每一幕</h3>
         <ul>
+          <li><em>看地图</em>：按住地图拖动平移，滚轮缩放（以鼠标所在处为锚）；键盘 <span class="kbd">+</span> / <span class="kbd">−</span> 缩放、<span class="kbd">0</span> 看全图；右下缩略图显示全图、迷雾与当前视野框，点击或拖动即可跳转视角。</li>
           <li>点选已探明的地片 → 在右侧查看<em>岁入</em>与<em>洪 / 涝 / 旱</em>三险，消耗<em>治理力</em>行事；点错了可按 <span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 或侧栏「↶ 撤销上一步」回退（每幕内有效）；</li>
           <li>点击底部「演进 · 下一时代」（或按 <span class="kbd">Enter</span>），结算岁入、户口、天时与灾伤，进入下一幕；</li>
           <li>每逢关键年代，会有史事请你在两条道路间抉择。</li>
@@ -1210,6 +1422,7 @@
   function showStart() {
     document.body.classList.add('starting');
     G = null; sel = -1; hover = -1; fx = []; lastRatio = null; lastFinal = null; chosenOrigin = null;
+    cam = null; mini = null; drag = null; pinch = null; pointers.clear();
     const sv = loadSave();
     const cards = S.ORIGINS.map(o => `
       <div class="origin" data-origin="${o.id}">
@@ -1231,7 +1444,7 @@
           <button class="big" id="btnStart" disabled>落笔开卷</button>
         </div>
         ${sv ? `<div class="continue-row"><button class="btn-continue" id="btnContinue">继续上卷 · 第 ${Math.min(sv.st.turn + 1, S.TURNS.length)} 幕 · 人口 ${sv.st.pop.toFixed(0)} 万（${sv.st.origin.name}）</button></div>` : ''}
-        <div class="start-note">核心机制：水文约束（洪 · 涝 · 旱） × 人类改造（田 · 堤 · 塘 · 圩） × 跨期反馈（蓄洪减少、堤防失修、聚落兴废）<br>每卷出生点随机 · 聚落辖域之内方可开垦 · 唯有聚落视野能揭开迷雾<br>长江干流与六条支流各占一格 · 两岸河滩沃土而多洪</div>
+        <div class="start-note">核心机制：水文约束（洪 · 涝 · 旱） × 人类改造（田 · 堤 · 塘 · 圩） × 跨期反馈（蓄洪减少、堤防失修、聚落兴废）<br>每卷出生点随机 · 聚落辖域之内方可开垦 · 唯有聚落视野能揭开迷雾<br>18×24 共 432 格 · 长江与十条支流占格 · 两岸河滩沃土而多洪<br>拖动平移 · 滚轮缩放 · 右下缩略图看全图</div>
       </div>`;
     $('#start').classList.remove('hide');
     document.querySelectorAll('.origin').forEach(el => {
@@ -1262,6 +1475,18 @@
     G = sv.st; sel = (sv.sel != null && G.tiles[sv.sel]) ? sv.sel : -1; hover = -1;
     lastRatio = (sv.lastRatio === undefined ? null : sv.lastRatio); lastFinal = null; fx = []; layer = 'terrain';
     $('#start').classList.add('hide');
+    computeGeo();
+    cam = null;
+    const sp = G.tiles.find(t => t.settle > 0) || G.tiles[0];
+    const c = sv.cam;
+    if (c && typeof c.x === 'number' && isFinite(c.x) && isFinite(c.y) && c.zoom) {
+      const b = mapBox();
+      cam = { x: clamp(c.x, b.x0, b.x0 + b.w), y: clamp(c.y, b.y0, b.y0 + b.h), zoom: clamp(c.zoom, zoomMin(), ZOOM_MAX) };
+    } else {
+      cam = { x: sp ? sp.x : geo.mapW / 2, y: sp ? sp.y : geo.mapH / 2, zoom: Math.max(1.0, zoomMin()) };
+    }
+    clampCam(cam);
+    setupMinimap();
     document.querySelectorAll('.layer-btn').forEach(x => x.classList.toggle('on', x.dataset.layer === layer));
     renderLegend();
     renderAll();
@@ -1278,6 +1503,10 @@
     // 默认选中落邑之地
     const sp = G.tiles.find(t => t.settle > 0);
     if (sp) sel = sp.id;
+    computeGeo();
+    cam = { x: sp ? sp.x : geo.mapW / 2, y: sp ? sp.y : geo.mapH / 2, zoom: Math.max(1.0, zoomMin()) };
+    clampCam(cam);
+    setupMinimap();
     document.querySelectorAll('.layer-btn').forEach(x => x.classList.toggle('on', x.dataset.layer === layer));
     renderLegend();
     renderAll();
@@ -1297,7 +1526,7 @@
       if (!e.target.closest('#warnBtn') || !G) return;
       const danger = G.tiles.filter(t => t.use === 'polder' && (t.breached || t.dike < 22))
         .sort((a, b) => (a.breached ? 0 : a.dike) - (b.breached ? 0 : b.dike));
-      if (danger.length) { sel = danger[0].id; renderAll(); }
+      if (danger.length) { sel = danger[0].id; ensureVisible(G.tiles[sel]); renderAll(); }
     });
     $('#btnRestart').addEventListener('click', () => {
       if (!G) return;
@@ -1306,9 +1535,19 @@
       clearSave();
       showStart();
     });
+    $('#zoomIn').addEventListener('click', () => zoomCenter(1.28));
+    $('#zoomOut').addEventListener('click', () => zoomCenter(1 / 1.28));
+    $('#zoomFit').addEventListener('click', fitAll);
+    const mm = $('#minimap');
+    let miniDrag = false;
+    mm.addEventListener('pointerdown', e => { if (!G || modalOpen) return; miniDrag = true; try { mm.setPointerCapture(e.pointerId); } catch (err) {} minimapJump(e); });
+    mm.addEventListener('pointermove', e => { if (miniDrag && G) minimapJump(e); });
+    mm.addEventListener('pointerup', () => { if (miniDrag) { miniDrag = false; scheduleSave(); } });
+    mm.addEventListener('pointercancel', () => { miniDrag = false; });
     window.addEventListener('resize', () => {
       computeGeo();
-      if (G) draw();
+      if (G) { draw(); if (mini) updateMinimap(); }
+      else drawStartBackdrop();
     });
     window.addEventListener('keydown', e => {
       if (e.key === 'Escape' && modalOpen && document.querySelector('.modal.help')) closeModal();
@@ -1322,6 +1561,11 @@
           if (b) { e.preventDefault(); b.click(); }
         } else if (G && !G.ended) { e.preventDefault(); endTurn(); }
       }
+      if (!modalOpen && G && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomCenter(1.25); }
+        else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomCenter(1 / 1.25); }
+        else if (e.key === '0') { e.preventDefault(); fitAll(); }
+      }
     });
     // 初始化画布尺寸
     computeGeo();
@@ -1332,10 +1576,13 @@
   function drawStartBackdrop() {
     if (!geo) return;
     const tmp = S.createGame('rice', 20261228);
-    const { dpr, sc, ox, oy } = geo;
+    const { dpr, W, H } = geo;
+    const fit = Math.min((W - 24) / geo.mapW, (H - 24) / geo.mapH);
+    const ox = (W - geo.mapW * fit) / 2 - geo.x0 * fit;
+    const oy = (H - geo.mapH * fit) / 2 - geo.y0 * fit;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cvs.width, cvs.height);
-    ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * ox, dpr * oy);
+    ctx.setTransform(dpr * fit, 0, 0, dpr * fit, dpr * ox, dpr * oy);
     ctx.globalAlpha = 0.9;
     for (const t of tmp.tiles) {
       const water = t.terrain === 'R' || t.terrain === 'T';
@@ -1358,6 +1605,19 @@
 
   bind();
   showStart();
-  window.__ZEGUO__ = { get state() { return G; }, get layer() { return layer; } };
+  window.__ZEGUO__ = {
+    get state() { return G; }, get layer() { return layer; }, get cam() { return cam; }, get geo() { return geo; },
+    screenOf(id) {
+      const t = G && G.tiles[id]; if (!t || !geo || !cam) return null;
+      const r = cvs.getBoundingClientRect();
+      return { x: r.left + (t.x - cam.x) * cam.zoom + geo.W / 2, y: r.top + (t.y - cam.y) * cam.zoom + geo.H / 2 };
+    },
+    focus(id, zoom) {
+      if (!G || !G.tiles[id] || !cam) return;
+      if (zoom) cam.zoom = clamp(zoom, zoomMin(), ZOOM_MAX);
+      cam.x = G.tiles[id].x; cam.y = G.tiles[id].y; clampCam(cam); draw(); updateMinimap(); scheduleSave();
+    },
+    fit() { fitAll(); }
+  };
   window.addEventListener('resize', () => { if (!G) drawStartBackdrop(); });
 })();

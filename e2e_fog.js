@@ -18,12 +18,9 @@ const path = require('path');
   const findTile = (pred) => page.evaluate((predSrc) => {
     const g = window.__ZEGUO__.state; const pred = eval('(' + predSrc + ')');
     const t = g.tiles.find(pred); if (!t) return null;
-    const wrap = document.querySelector('#mapWrap'), cvs = document.querySelector('#map');
-    const rect = cvs.getBoundingClientRect(); const W = wrap.clientWidth, H = wrap.clientHeight;
-    const mapW = Sim.HEXW * (Sim.COLS + 0.5), mapH = Sim.ROWSTEP * (Sim.ROWS - 1) + 2 * Sim.SIZE;
-    const sc = Math.min(1.16, (W - 14) / mapW, (H - 10) / mapH);
-    const ox = (W - mapW * sc) / 2 + Sim.HEXW * sc / 2, oy = (H - mapH * sc) / 2 + Sim.SIZE * sc;
-    return { id: t.id, x: rect.left + ox + t.x * sc, y: rect.top + oy + t.y * sc };
+    window.__ZEGUO__.focus(t.id);
+    const p = window.__ZEGUO__.screenOf(t.id);
+    return { id: t.id, x: p.x, y: p.y };
   }, pred.toString());
   // 测试用：补足治理力（仅调整数值，按钮仍由界面刷新）
   const grantGp = async () => {
@@ -46,6 +43,36 @@ const path = require('path');
   } else console.log('no visible river tile at spawn');
   const bk = await page.evaluate(() => { const g = window.__ZEGUO__.state; const t = g.tiles.find(t => t.terrain === 'B' && Sim.isVisible(g, t)); if (!t) return null; const a = Sim.analyzeTile(g, Sim.simulateTile(t, 'paddy')); return { hr: +a.hR.toFixed(2), y: +a.y.toFixed(2) }; });
   console.log('bank paddy preview (visible bank):', bk);
+  // 0.5) 视角：滚轮缩放（锚点不动）、拖动平移、全图、缩略图跳转
+  {
+    const c0 = await page.evaluate(() => Object.assign({}, window.__ZEGUO__.cam));
+    const tk = await findTile(t => Sim.isVisible(window.__ZEGUO__.state, t) && t.settle > 0);
+    await page.mouse.move(tk.x, tk.y);
+    const before = await page.evaluate((id) => window.__ZEGUO__.screenOf(id), tk.id);
+    await page.mouse.wheel(0, -420); await page.waitForTimeout(260);
+    const c1 = await page.evaluate(() => Object.assign({}, window.__ZEGUO__.cam));
+    const afterZ = await page.evaluate((id) => window.__ZEGUO__.screenOf(id), tk.id);
+    console.log('wheel: zoom', c0.zoom.toFixed(2), '->', c1.zoom.toFixed(2), '| anchor drift px', Math.abs(afterZ.x - before.x).toFixed(1), Math.abs(afterZ.y - before.y).toFixed(1));
+    await page.mouse.move(600, 430); await page.mouse.down(); await page.mouse.move(460, 380, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(220);
+    const c2 = await page.evaluate(() => Object.assign({}, window.__ZEGUO__.cam));
+    console.log('drag: dx', (c2.x - c1.x).toFixed(1), 'dy', (c2.y - c1.y).toFixed(1), '| sel:', (await st()).sel);
+    await page.click('#zoomFit'); await page.waitForTimeout(220);
+    const c3 = await page.evaluate(() => Object.assign({}, window.__ZEGUO__.cam));
+    console.log('fit: zoom', c3.zoom.toFixed(3), 'cam', c3.x.toFixed(0), c3.y.toFixed(0));
+    await page.click('#zoomIn'); await page.waitForTimeout(200);
+    const c4 = await page.evaluate(() => Object.assign({}, window.__ZEGUO__.cam));
+    await page.click('#zoomOut'); await page.waitForTimeout(200);
+    const c5 = await page.evaluate(() => Object.assign({}, window.__ZEGUO__.cam));
+    console.log('buttons: + ->', c4.zoom.toFixed(2), '- ->', c5.zoom.toFixed(2));
+    await page.click('#zoomIn'); await page.click('#zoomIn'); await page.click('#zoomIn'); await page.waitForTimeout(200);
+    const mm = await page.locator('#minimap').boundingBox();
+    await page.mouse.click(mm.x + mm.width * 0.25, mm.y + mm.height * 0.5); await page.waitForTimeout(350);
+    const c6 = await page.evaluate(() => Object.assign({}, window.__ZEGUO__.cam));
+    console.log('minimap jump: cam', c6.x.toFixed(0), c6.y.toFixed(0), 'zoom', c6.zoom.toFixed(2));
+    await page.keyboard.press('0'); await page.waitForTimeout(200);
+    await page.evaluate(() => { const z = window.__ZEGUO__; z.focus(z.state.tiles.find(t => t.settle > 0).id, 1.0); });
+    await page.waitForTimeout(150);
+  }
   await grantGp();
 
   // 1) 点迷雾格：应提示且不选中
@@ -107,12 +134,15 @@ const path = require('path');
     if (await page.locator('.modal.event .opt').count()) { await page.locator('.modal.event .opt').first().click(); await page.waitForTimeout(220); continue; }
     break;
   }
+  await page.evaluate(() => { const z = window.__ZEGUO__; z.focus(z.state.tiles.find(t => t.settle > 0).id, 1.37); });
+  await page.waitForTimeout(450);
   const beforeReload = await st();
   await page.reload(); await page.waitForTimeout(600);
   console.log('continue btn:', await page.locator('#btnContinue').count(), await page.locator('#btnContinue').innerText().catch(() => ''));
   await page.click('#btnContinue'); await page.waitForTimeout(500);
   const afterReload = await st();
   console.log('resume match:', JSON.stringify({ turn: afterReload.turn === beforeReload.turn, owned: afterReload.owned === beforeReload.owned, visible: afterReload.visible === beforeReload.visible, survey: afterReload.survey === beforeReload.survey }));
+  console.log('resume cam zoom:', await page.evaluate(() => +window.__ZEGUO__.cam.zoom.toFixed(2)));
   console.log('errors:', errors);
   await browser.close();
 })();

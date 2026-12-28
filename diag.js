@@ -1,5 +1,6 @@
 /* 诊断用（辖域+迷雾版）：模拟认真玩的玩家，输出逐幕数据与终局，用于平衡调参 */
 const Sim = require('./src/sim.js');
+const fs = require('fs');
 
 function play(originId, seed) {
   const g = Sim.createGame(originId, seed || 777);
@@ -93,6 +94,9 @@ function play(originId, seed) {
       break;
     }
     gpLeft = g.gp;
+    if (process.env.SAVE && g.turn === +process.env.SAVE) {
+      fs.writeFileSync(process.env.SAVEFILE || '.tmp_save.json', JSON.stringify({ state: Sim.serialize(g), sel: -1, lastRatio: 1.1, cam: null }));
+    }
     const rep = Sim.endTurn(g);
     const settled = g.tiles.filter(t => t.settle > 0).length;
     const ownedN = g.tiles.filter(t => Sim.isOwned(g, t)).length;
