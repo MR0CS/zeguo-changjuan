@@ -946,6 +946,22 @@
         (noTown.length ? '<p>尚无聚落、无从调查之区：<b>' + noTown.join('、') + '</b>。</p>' : '') +
         '<p>终卷「文录」占三成：五区皆立邑、皆精查（10 级）方得满分。</p>';
     }
+    if (kind === 'goal') {
+      return '<h4>游戏目标<em>三十幕 · 六时代</em></h4>' +
+        '<p>你以「流域治理者」之眼，在长江中下游 <b>432 格</b>山水上自距今 10,000 年经营至公元 1500 年（<b>30 幕 · 6 个时代</b>）。每幕以有限的<b>治理力</b>垦田、凿塘、围圩、筑堤、立邑、升格与考古调查；<b>只有聚落辖域之内可以开垦，只有聚落视野能揭开迷雾</b>。</p>' +
+        '<p><b>终卷计分</b>：综合 = <b>生民 40%</b> + <b>永续 30%</b> + <b>文录 30%</b>。<br>' +
+        '· <b>生民</b>：终卷人口，600 万满分；<br>' +
+        '· <b>永续</b>：平均余粮率 45% + 灾伤与决口 30% + 退田还湖（湿地 20 格满分）25%；<br>' +
+        '· <b>文录</b>：五区各两级考古调查，10 级满分。</p>' +
+        '<p><b>等第</b>：<b>甲 ≥ 82</b> · 乙 ≥ 66 · 丙 ≥ 48 · 丁 &lt; 48（甲需三项俱高，偏废一项难达）。</p>' +
+        '<p><b>结局品题</b>（依生民与永续、文录而定，共六种）：<br>' +
+        '· 生民足（≥45 分，约 270 万口）而文录疏（&lt;40 分）：<b>富庶水乡 · 史笔未书</b>；<br>' +
+        '· 生民足且永续足（≥62 分）：<b>鱼米之乡 · 泽国永续</b>；<br>' +
+        '· 生民足而永续不足：<b>圩田帝国 · 水患危城</b>；<br>' +
+        '· 生民不足而永续足：<b>泽畔小邦 · 与水共生</b>；<br>' +
+        '· 两者俱蹙：<b>淤沙故道 · 长卷残章</b>（生民 &lt; 25 且永续 &lt; 45）；其余为 <b>水乡岁晚 · 半卷长歌</b>。</p>' +
+        '<p>第 30 幕结算后长卷终，评出等第与品题，并生成《流域志》备导出留档。</p>';
+    }
     return '';
   }
   function placeHudTip() {
@@ -967,15 +983,16 @@
     const html = hudTipHtml(kind);
     if (!html) return;
     hudTipKind = kind; hudTipEl = el;
+    tip.classList.toggle('wide', kind === 'goal');
     tip.innerHTML = html;
     placeHudTip();
   }
   function hideHudTip() {
     hudTipKind = null; hudTipEl = null;
-    const tip = $('#hudTip'); if (tip) tip.classList.remove('show');
+    const tip = $('#hudTip'); if (tip) { tip.classList.remove('show', 'wide'); }
   }
   function bindHudTips() {
-    document.querySelectorAll('.stat[data-tip]').forEach(function (el) {
+    document.querySelectorAll('[data-tip]').forEach(function (el) {
       const kind = el.dataset.tip;
       el.addEventListener('mouseenter', function () { showHudTip(el, kind); });
       el.addEventListener('mouseleave', hideHudTip);

@@ -90,6 +90,14 @@ const path = require('path');
     const ftxt = await page.locator('#hudTip').innerText();
     await page.locator('.stat[data-tip="gp"]').blur(); await page.waitForTimeout(100);
     console.log('hud tip focus:', fshow, '| has breakdown:', /时代基础/.test(ftxt), '| hidden after blur:', (await page.locator('#hudTip.show').count()) === 0);
+    // 游戏目标？按钮（年份右侧）：悬停显示目标、计分与结局规则
+    const gb = await page.locator('#btnGoal').boundingBox();
+    const yb = await page.locator('#hudYear').boundingBox();
+    await page.locator('#btnGoal').hover(); await page.waitForTimeout(180);
+    const gOn = await page.locator('#hudTip.show').count();
+    const gTxt = gOn ? (await page.locator('#hudTip').innerText()).replace(/\n+/g, ' ') : '';
+    await page.mouse.move(640, 520); await page.waitForTimeout(110);
+    console.log('goal tip:', gOn ? 'on' : 'off', '| right of year:', gb.x >= yb.x + yb.width, '| has scoring:', /生民 40%/.test(gTxt) && /永续 30%/.test(gTxt) && /文录 30%/.test(gTxt), '| has grade:', /甲 ≥ 82/.test(gTxt), '| has endings:', /鱼米之乡/.test(gTxt) && /圩田帝国/.test(gTxt) && /泽畔小邦/.test(gTxt), '| hidden after leave:', (await page.locator('#hudTip.show').count()) === 0);
   }
   await grantGp();
 

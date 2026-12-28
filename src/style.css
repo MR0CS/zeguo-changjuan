@@ -34,7 +34,16 @@ button{font-family:var(--sans);}
 .brand-title{font-family:var(--serif);font-size:23px;letter-spacing:.24em;color:var(--gold2);line-height:1;font-weight:700;}
 .brand-sub{font-size:10px;letter-spacing:.2em;color:var(--dim);margin-top:6px;}
 .era-block{min-width:230px;padding-left:22px;border-left:1px solid var(--line);}
-.era-year{font-family:var(--serif);font-size:21px;letter-spacing:.06em;line-height:1.15;}
+.era-head{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;}
+.era-year{font-family:var(--serif);font-size:21px;letter-spacing:.06em;line-height:1.15;white-space:nowrap;}
+.goal-btn{
+  flex:0 0 auto;background:rgba(217,164,65,.06);border:1px solid rgba(217,164,65,.38);color:var(--gold2);
+  font-size:10.5px;letter-spacing:.06em;line-height:1;padding:4px 8px 4px;border-radius:11px;cursor:help;
+  white-space:nowrap;transition:all .13s;font-family:var(--sans);
+}
+.goal-btn:hover,.goal-btn:focus{background:rgba(217,164,65,.2);border-color:var(--gold);color:#fff0c8;}
+.goal-btn:focus{outline:1px solid rgba(217,164,65,.6);outline-offset:3px;}
+.goal-btn:focus:not(:focus-visible){outline:none;}
 .era-sub{font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.05em;}
 .stats{display:flex;gap:26px;margin-left:auto;}
 .stat{display:flex;flex-direction:column;gap:2px;min-width:58px;}
@@ -432,3 +441,6 @@ body.starting #zoomCtl, body.starting #minimap, body.starting #mapHint{visibilit
 .hud-tip .t-pip i.on{background:var(--gold2);box-shadow:0 0 5px rgba(240,197,109,.55);}
 body.starting .hud-tip{display:none !important;}
 @media (max-width:1180px){ .hud-tip{max-width:300px;font-size:11.5px;} }
+
+.hud-tip.wide{max-width:398px;line-height:1.72;}
+@media (max-width:1180px){ .hud-tip.wide{max-width:352px;} }
