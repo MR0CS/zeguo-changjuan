@@ -7,7 +7,7 @@
   'use strict';
 
   // ------------------------------------------------------------------ 基本常量
-  const ROWS = 9, COLS = 13, SIZE = 34;
+  const ROWS = 12, COLS = 17, SIZE = 34;
   const HEXW = Math.sqrt(3) * SIZE;       // 58.89 px
   const ROWSTEP = 1.5 * SIZE;             // 51 px
   const POP_NEED = 0.12;                  // 每万人每回合口粮
@@ -36,47 +36,65 @@
   }
 
   // ------------------------------------------------------------------ 地图数据
+  // 12×17 六边形地图（odd-r 偏移）。地形代号：
+  //   M 山地  H 丘陵  P 冲积平原  D 低洼湖沼地  W 湖泊湿地  E 河口三角洲
+  //   R 长江干流河道（占格）  T 支流河道（占格，见 TRIBUTARIES）
+  //   B 河滩地：不直接写在图里——凡紧邻河道（R/T）的冲积平原 / 低地，在 buildTiles 中自动化为河滩。
   const TERR = [
-    'MMHHHPPHHHMMM',
-    'MHHPPPPPPHHMM',
-    'MHPPPPPPPPHHM',
-    'HPPPPPPPPPPHM',
-    'PPPPPPPPPPPPE',
-    'DDDDPPPPPDDPE',
-    'DWWDDPDWWDWWP',
-    'HWWWHHHWWDWWH',
-    'MHHHHMHHHHMMM'
+    'MMTTHHHMMMHHHHPPP',
+    'MMHTHHPHHHPPHPPPP',
+    'MHPPTPPPHHPPHPPPP',
+    'HPDDTPPPWWDPPPDPP',
+    'HPPDPTPPDPPPPPPPE',
+    'PDPPDTRPDPRRRPPPE',
+    'RRRPRRRRRDRPDRRRR',
+    'HDRRDPPDRRDPTPPPE',
+    'HDWWDPPPHWWPTWWWE',
+    'HWWWDPPDWWWTTWWWE',
+    'HTWTTPHHHWHTTPHHE',
+    'TTHMTTHTTTMTMHHME'
   ];
 
-  const RIVER_PATH = [[4, 0], [4, 1], [4, 2], [4, 3], [4, 4], [5, 4], [5, 5], [5, 6], [5, 7], [5, 8], [5, 9], [5, 10], [5, 11], [5, 12]];
+  // 长江干流（西陵峡出 → 荆江曲流 → 武汉 → 九江 → 皖江 → 河口），自西向东占 21 格
+  const RIVER_PATH = [[6, 0], [6, 1], [6, 2], [7, 2], [7, 3], [6, 4], [6, 5], [6, 6], [5, 6], [6, 7], [6, 8], [7, 8], [7, 9], [6, 10], [5, 10], [5, 11], [5, 12], [6, 13], [6, 14], [6, 15], [6, 16]];
 
-  // 装饰性支流（不参与水动力计算）
+  // 支流河道（占格，汇入长江干流或湖泊）
   const TRIBUTARIES = {
-    han: [[0, 5], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5]],
-    xiang: [[8, 2], [7, 2]],
-    gan: [[8, 8], [7, 8]],
-    qingyi: [[3, 9], [4, 9]]
+    han: [[0, 2], [0, 3], [1, 3], [2, 4], [3, 4], [4, 5], [5, 5]],
+    xiang: [[11, 5], [11, 4], [10, 4], [10, 3]],
+    yuan: [[11, 0], [11, 1], [10, 1]],
+    gan: [[11, 7], [11, 8], [11, 9]],
+    xin: [[11, 11], [10, 11], [9, 11]],
+    qingyi: [[10, 12], [9, 12], [8, 12], [7, 12]]
   };
+  const RIVER_NAMES = { chang: '长江干流', han: '汉水', xiang: '湘江', yuan: '沅水', gan: '赣江', xin: '信江', qingyi: '青弋江' };
 
   const LAKE_CELLS = {
-    dongting: { name: '洞庭湖', cells: [[6, 1], [6, 2], [7, 1], [7, 2], [7, 3]], labelAt: [2.35, 7.05] },
-    poyang: { name: '鄱阳湖', cells: [[6, 7], [6, 8], [7, 7], [7, 8]], labelAt: [7.55, 7.0] },
-    taihu: { name: '太湖', cells: [[6, 10], [6, 11], [7, 10], [7, 11]], labelAt: [10.55, 7.02] },
-    chaohu: { name: '巢湖', cells: [[3, 7]], labelAt: [7.0, 3.0] }
+    dongting: { name: '洞庭湖', cells: [[8, 2], [8, 3], [9, 1], [9, 2], [9, 3], [10, 2]], labelAt: [2.1, 8.95] },
+    poyang: { name: '鄱阳湖', cells: [[8, 9], [8, 10], [9, 8], [9, 9], [9, 10], [10, 9]], labelAt: [8.95, 8.95] },
+    taihu: { name: '太湖', cells: [[8, 13], [8, 14], [8, 15], [9, 13], [9, 14], [9, 15]], labelAt: [14.15, 8.55] },
+    chaohu: { name: '巢湖', cells: [[3, 8], [3, 9]], labelAt: [8.15, 3.05] }
   };
 
   const REGIONS = [
-    { id: 0, name: '江汉平原', short: '江汉', labelAt: [2.75, 1.35] },
-    { id: 1, name: '洞庭湖平原', short: '洞庭', labelAt: [2.1, 8.1] },
-    { id: 2, name: '鄱阳湖—赣江下游', short: '鄱阳', labelAt: [7.55, 8.1] },
-    { id: 3, name: '皖江—巢湖', short: '皖江', labelAt: [7.7, 1.35] },
-    { id: 4, name: '太湖—长江三角洲', short: '太湖', labelAt: [11.25, 8.05] }
+    { id: 0, name: '江汉平原', short: '江汉', labelAt: [2.75, 1.05] },
+    { id: 1, name: '洞庭湖平原', short: '洞庭', labelAt: [2.1, 11.4] },
+    { id: 2, name: '鄱阳湖—赣江下游', short: '鄱阳', labelAt: [8.15, 11.4] },
+    { id: 3, name: '皖江—巢湖', short: '皖江', labelAt: [8.3, 1.05] },
+    { id: 4, name: '太湖—长江三角洲', short: '太湖', labelAt: [13.55, 10.6] }
   ];
 
-  const TERRAIN_NAMES = { M: '山地', H: '丘陵', P: '冲积平原', D: '低洼湖沼地', W: '湖泊湿地', E: '河口三角洲' };
+  function regionOf(r, c) {
+    if (c <= 5) return r <= 5 ? 0 : 1;
+    if (c <= 11) return r <= 5 ? 3 : 2;
+    return r <= 2 ? 3 : 4;
+  }
+
+  const TERRAIN_NAMES = { M: '山地', H: '丘陵', P: '冲积平原', D: '低洼湖沼地', W: '湖泊湿地', E: '河口三角洲', B: '河滩地', R: '大江河道', T: '支流河道' };
 
   const USE = {
     wild: { name: '荒芜', base: 0.03 },
+    river: { name: '江河水道', base: 0.20 },
     wetland: { name: '湖沼湿地', base: 0.22 },
     forage: { name: '渔猎采集', base: 0.42 },
     paddy: { name: '水田', base: 1.20 },
@@ -84,11 +102,13 @@
     polder: { name: '圩田', base: 1.95 }
   };
 
+  // 河滩地（B）：水滨新淤，最宜稻作（paddy 1.06），然地势低、紧邻河道，洪险为诸地形之最；
+  //              距水至近，旱损几可忽略；可围圩、可立邑、可还滩。
   const SUIT = {
-    paddy: { M: 0, H: 0.30, P: 1.0, D: 1.0, W: 0.82, E: 0.86 },
-    dry: { M: 0, H: 0.82, P: 1.0, D: 0.78, W: 0.55, E: 0.72 },
-    polder: { M: 0, H: 0, P: 0.95, D: 1.0, W: 0.92, E: 0.82 },
-    forage: { M: 0.65, H: 0.9, P: 0.55, D: 0.95, W: 0, E: 0.7 }
+    paddy: { M: 0, H: 0.30, P: 1.0, D: 1.0, W: 0.82, E: 0.86, B: 1.06 },
+    dry: { M: 0, H: 0.82, P: 1.0, D: 0.78, W: 0.55, E: 0.72, B: 0.86 },
+    polder: { M: 0, H: 0, P: 0.95, D: 1.0, W: 0.92, E: 0.82, B: 1.02 },
+    forage: { M: 0.65, H: 0.9, P: 0.55, D: 0.95, W: 0, E: 0.7, B: 0.95 }
   };
 
   const WLOG_TOL = { paddy: 0.45, dry: 1.0, polder: 0.22, forage: 0.25, wetland: 0.12 };
@@ -224,61 +244,53 @@
 
   // ------------------------------------------------------------------ 使能赛局
   function buildTiles(seed) {
-    const riverPts = RIVER_PATH.map(([r, c]) => ({ x: HEXW * (c + 0.5 * (r & 1)), y: ROWSTEP * r }));
-    const lakeCellMap = {};
-    const lakeXY = [];
-    Object.keys(LAKE_CELLS).forEach(k => {
-      LAKE_CELLS[k].cells.forEach(([r, c]) => lakeXY.push({ x: HEXW * (c + 0.5 * (r & 1)), y: ROWSTEP * r }));
-    });
+    // 河道归属（chang / han / xiang / yuan / gan / xin / qingyi）
+    const riverOwner = {};
+    RIVER_PATH.forEach(([r, c]) => { riverOwner[r + ',' + c] = 'chang'; });
+    for (const k of Object.keys(TRIBUTARIES)) for (const [r, c] of TRIBUTARIES[k]) riverOwner[r + ',' + c] = k;
+
+    const riverCells = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (TERR[r][c] === 'R' || TERR[r][c] === 'T') riverCells.push({ r, c });
+    const lakeCells = [], lakeCellKey = {};
+    Object.keys(LAKE_CELLS).forEach(k => LAKE_CELLS[k].cells.forEach(([r, c]) => { lakeCells.push({ r, c, k }); lakeCellKey[r + ',' + c] = k; }));
 
     const tiles = [];
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
-        let terrain = TERR[r][c];
-        let lakeId = lakeCellMap[r + ',' + c] || null;
+        const terra = TERR[r][c];
+        let dRiver = 99;
+        for (const rc of riverCells) { const d = hexDistRC(r, c, rc.r, rc.c); if (d < dRiver) dRiver = d; }
+        let terrain = terra;
+        // 河滩地：紧邻河道的冲积平原 / 低洼地
+        if (dRiver === 1 && (terra === 'P' || terra === 'D')) terrain = 'B';
+        const lakeId = lakeCellKey[r + ',' + c] || null;
         if (lakeId) terrain = 'W';
+        const riverKey = riverOwner[r + ',' + c] || null;
+
+        let dLake = 99;
+        for (const lc of lakeCells) { const d = hexDistRC(r, c, lc.r, lc.c); if (d < dLake) dLake = d; }
+        const proxRiver = riverKey ? 1 : 0.95 * Math.pow(0.68, Math.max(0, dRiver - 1));
+        const proxLake = terrain === 'W' ? 1 : 0.72 * Math.pow(0.68, Math.max(0, dLake - 1));
+
         const x = HEXW * (c + 0.5 * (r & 1)), y = ROWSTEP * r;
-        const base = { M: 88, H: 68, P: 46, D: 24, W: 5, E: 12 }[terrain];
-        const vr = { M: 7, H: 6, P: 7, D: 5, W: 2, E: 3 }[terrain];
+        const base = { M: 88, H: 68, P: 46, D: 24, W: 5, E: 12, B: 20, R: 8, T: 14 }[terrain];
+        const vr = { M: 7, H: 6, P: 7, D: 5, W: 2, E: 3, B: 4, R: 2, T: 3 }[terrain];
         let elev = base + (hash(r, c, seed + 3) - 0.5) * 2 * vr;
-        if (c >= 11 && terrain !== 'W' && terrain !== 'M') elev -= 4;
+        if (c >= COLS - 2 && !['W', 'M', 'R', 'T'].includes(terrain)) elev -= 4;
         elev = clamp(elev, 2, 96);
 
-        // 区域
-        let region;
-        if (c >= 10) region = 4;
-        else if (c >= 6) region = r >= 6 ? 2 : 3;
-        else region = r >= 6 ? 1 : 0;
-
-        // 距河
-        let dRiver = Infinity;
-        for (let i = 0; i < riverPts.length - 1; i++) {
-          const a = riverPts[i], b = riverPts[i + 1];
-          const vx = b.x - a.x, vy = b.y - a.y;
-          const L2 = vx * vx + vy * vy || 1;
-          const tt = clamp(((x - a.x) * vx + (y - a.y) * vy) / L2, 0, 1);
-          const dx = x - (a.x + tt * vx), dy = y - (a.y + tt * vy);
-          const d = Math.sqrt(dx * dx + dy * dy);
-          if (d < dRiver) dRiver = d;
-        }
-        let dLake = Infinity;
-        for (const p of lakeXY) {
-          const d = Math.hypot(x - p.x, y - p.y);
-          if (d < dLake) dLake = d;
-        }
-        const proxRiver = Math.exp(-dRiver / (1.5 * HEXW));
-        const proxLake = lakeId ? 1 : Math.exp(-dLake / (1.22 * HEXW));
+        const region = regionOf(r, c);
 
         // 隐伏土性（调查后可见）
         let trait = 'none';
-        if (!lakeId && terrain !== 'M' && terrain !== 'W') {
+        if (!lakeId && !['M', 'W', 'R', 'T'].includes(terrain)) {
           const th = hash(r, c, seed + 11);
           trait = th < 0.24 ? 'silt' : th < 0.45 ? 'clay' : th < 0.61 ? 'peat' : 'none';
         }
 
-        const use = terrain === 'W' ? 'wetland' : 'wild';
+        const use = terrain === 'W' ? 'wetland' : (terrain === 'R' || terrain === 'T') ? 'river' : 'wild';
         tiles.push({
-          id: tiles.length, r, c, x, y, region, terrain, lakeId, elev: +elev.toFixed(1),
+          id: tiles.length, r, c, x, y, region, terrain, lakeId, river: riverKey, elev: +elev.toFixed(1),
           proxRiver: +proxRiver.toFixed(3), proxLake: +proxLake.toFixed(3),
           dRiver, dLake, trait, use,
           pond: false, dike: 0, settle: 0, breached: false, breachTurn: -1,
@@ -322,9 +334,9 @@
     // 先民随机择一水滨立邑（出生点随机）
     // 每个子区各挑出几处「土宜足以养人」的水滨沃土，再随机择一区、择一地
     const regionCands = REGIONS.map(rg => {
-      const list = tiles.filter(t => t.region === rg.id && (t.terrain === 'P' || t.terrain === 'D') && (t.proxRiver + t.proxLake) >= 0.28)
+      const list = tiles.filter(t => t.region === rg.id && ['P', 'D', 'E', 'B'].includes(t.terrain) && (t.proxRiver + t.proxLake) >= 0.28)
         .map(t => {
-          const good = neighborTiles(state, t).filter(n => ['P', 'D', 'E'].includes(n.terrain) && n.use === 'wild');
+          const good = neighborTiles(state, t).filter(n => ['P', 'D', 'E', 'B'].includes(n.terrain) && n.use === 'wild');
           const ys = good.map(n => analyzeTile(state, simulateTile(n, 'paddy')).y).sort((a, b) => b - a);
           return { t, good: good.length, score: (ys[0] || 0) + (ys[1] || 0) + (ys[2] || 0) };
         })
@@ -363,7 +375,7 @@
     const rest = ring.filter(t => t.use === 'wild').sort(byWater);
     for (const t of rest) {
       if (supply0 >= state.pop * POP_NEED * 1.08) break;
-      if (t.terrain === 'P' || t.terrain === 'D') t.use = 'paddy'; else t.use = 'forage';
+      if (['P', 'D', 'B', 'E'].includes(t.terrain)) t.use = 'paddy'; else t.use = 'forage';
       supply0 = 0;
       for (const x of tiles) if (isOwned(state, x)) supply0 += analyzeTile(state, x).y;
     }
@@ -388,7 +400,7 @@
   function storageOf(state) {
     let s = 0;
     for (const t of state.tiles) {
-      if (t.use === 'polder') s += t.terrain === 'W' ? 1.0 : t.terrain === 'D' ? 0.7 : 0.3;
+      if (t.use === 'polder') s += t.terrain === 'W' ? 1.0 : t.terrain === 'D' ? 0.75 : t.terrain === 'B' ? 0.6 : t.terrain === 'E' ? 0.45 : 0.3;
       else if (t.terrain === 'W' && t.use !== 'wetland') s += 0.5;
     }
     return s;
@@ -418,8 +430,12 @@
       const y = USE.wild.base * era.mult;
       return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: Math.max(tile.proxRiver, tile.proxLake), mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
     }
+    if (use === 'river') {
+      const y = USE.river.base * Math.pow(era.mult, 0.7) * (state.mods.forageBonus > 1 ? 1.05 : 1);
+      return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: 1, mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
+    }
     if (use === 'wetland') {
-      const tMul = tile.terrain === 'W' ? 1 : tile.terrain === 'D' ? 0.78 : tile.terrain === 'E' ? 0.6 : 0.5;
+      const tMul = tile.terrain === 'W' ? 1 : tile.terrain === 'D' ? 0.78 : tile.terrain === 'B' ? 0.8 : tile.terrain === 'E' ? 0.6 : 0.5;
       const y = USE.wetland.base * Math.pow(era.mult, 0.7) * tMul * (state.mods.forageBonus > 1 ? 1.05 : 1);
       return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: 1, mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
     }
@@ -447,7 +463,7 @@
     // 洪：河道漫溢 + 湖泊高水 + 海潮
     const freg = state.floodReg[tile.region];
     let hRiver = proxR * (0.10 + 0.46 * low) * clim.floodPress * ctx.floodAmp * freg;
-    const coast = clamp01((tile.c - 9) / 3);
+    const coast = clamp01((tile.c - (COLS - 4)) / 3);
     hRiver += coast * clim.sea * 0.38 * low * freg;
     const mit = 0.8 * dike;
     const hR = clamp01(hRiver * (1 - mit));
@@ -545,11 +561,12 @@
     switch (id) {
       case 'found':
         need(use === 'wild' || use === 'forage', '只宜在荒地或渔采之地上立邑');
-        need(terr !== 'M' && terr !== 'W', '山地与湖荡不可立邑');
+        need(terr !== 'M' && terr !== 'W' && terr !== 'R' && terr !== 'T', '山地、湖荡与江河水道不可立邑');
         need(isVisible(state, tile), '云雾未开，不可立邑');
         need(!isOwned(state, tile), '此处已在聚落辖域之内，无须另立新邑');
         break;
       case 'paddy':
+        need(terr !== 'R' && terr !== 'T', '江河水道不可垦殖');
         need(use !== 'paddy', '已是水田');
         need(use !== 'polder', '圩田欲改水田，须先退田还湖');
         need(terr !== 'M', '山地不可开垦');
@@ -558,19 +575,21 @@
       case 'dry':
         need(use !== 'dry', '已是旱地');
         need(use !== 'polder', '圩田不宜改为旱地');
-        need(['P', 'H', 'D', 'E'].includes(terr), '旱地只宜于平原、丘陵与高埠');
+        need(['P', 'H', 'D', 'E', 'B'].includes(terr), '旱地只宜于平原、丘陵、河滩与高埠');
         need(use !== 'wetland', '湿地不可直接垦作旱地');
         break;
       case 'forage':
+        need(use !== 'river', '江河水道不可另作渔采——舟楫渔捞之利已自计入');
         need(['wild', 'paddy', 'dry'].includes(use), use === 'polder' ? '圩田若弃耕，请用「退田还湖」' : '此处已是渔采或水面');
         break;
       case 'polder':
         need(era.id >= 4, `圩田之法尚未成熟（进入「帝国水利」后解锁）`);
         need(use !== 'polder', '已是圩田');
-        need(['P', 'D', 'W', 'E'].includes(terr), '圩田只宜于湖滨低地、平原与洲渚');
+        need(['P', 'D', 'W', 'E', 'B'].includes(terr), '圩田只宜于湖滨低地、平原、河滩与洲渚');
         need(tile.proxRiver + tile.proxLake > 0.18 || terr === 'D', '需临水低地才能围圩');
         break;
       case 'dike':
+        need(terr !== 'R' && terr !== 'T', '江河水道无须筑堤——堤防筑于河滩与田亩之上');
         need(terr !== 'M' && terr !== 'H', '山地丘陵无须筑堤');
         need(!(terr === 'W' && use === 'wetland'), '湖荡水面无从筑堤');
         need(tile.proxRiver + tile.proxLake > 0.16 || tile.elev < 50, '此处地势高亢，无洪水之虞');
@@ -588,7 +607,7 @@
       case 'restore':
         need(tile.settle === 0, '聚落所在之地不可还湖');
         need(CULT[use] === 1, '此处本非田亩');
-        need(terr === 'W' || terr === 'D' || (terr === 'P' && tile.elev < 40) || terr === 'E', '此处非低洼水滨，无需还湖');
+        need(terr === 'W' || terr === 'D' || terr === 'B' || (terr === 'P' && tile.elev < 40) || terr === 'E', '此处非低洼水滨，无需还湖');
         break;
       default: ok = false; reason = '未知行动';
     }
@@ -778,8 +797,10 @@
   };
 
   function expandDongting(state) {
-    // 洞庭湖滨最低的 2 块 D 类低地没入湖中（不动已有聚落与圩田所在格？——洪水无情，一并没入）
-    const cands = state.tiles.filter(t => t.region === 1 && t.terrain === 'D' && t.use !== 'wetland')
+    // 荆江壅水：洞庭湖滨最低的两块临湖之地（河滩、低地）没入湖中（聚落与田亩一并随波）
+    const lakeCells = state.tiles.filter(t => t.region === 1 && t.terrain === 'W');
+    const cands = state.tiles.filter(t => t.region === 1 && !['W', 'R', 'T'].includes(t.terrain) &&
+        lakeCells.some(w => hexDistRC(w.r, w.c, t.r, t.c) === 1))
       .sort((a, b) => a.elev - b.elev).slice(0, 2);
     for (const t of cands) {
       t.terrain = 'W';
@@ -842,7 +863,7 @@
 
     // 2. 洪水（同幕若已发洪水，则不再叠加旱灾；只冲本邑辖域内的地片）
     let hadFlood = false;
-    const floodW = REGIONS.map((rg, i) => ownedTiles.filter(x => x.region === i && x.terrain !== 'M' && x.terrain !== 'H').length);
+    const floodW = REGIONS.map((rg, i) => ownedTiles.filter(x => x.region === i && !['M', 'H', 'R', 'T'].includes(x.terrain)).length);
     const anyFloodable = floodW.reduce((a, b) => a + b, 0);
     if (anyFloodable > 0 && rnd() < clim.pFlood) {
       hadFlood = true;
@@ -852,9 +873,9 @@
       let damaged = 0, breach = 0, settleLost = 0, d = 0, maxImpact = 0;
       const notes = [];
       for (const tile of ownedTiles) {
-        if (tile.region !== reg || tile.terrain === 'M' || tile.terrain === 'H') continue;
+        if (tile.region !== reg || ['M', 'H', 'R', 'T'].includes(tile.terrain)) continue;
         const low = clamp01((100 - tile.elev) / 100);
-        const coast = clamp01((tile.c - 9) / 3);
+        const coast = clamp01((tile.c - (COLS - 4)) / 3);
         const expo = clamp01(tile.proxRiver * (0.30 + 0.70 * low) + 0.45 * tile.proxLake * low + 0.30 * low + coast * clim.sea * 0.5);
         const rawImpact = expo * sev * amp * state.floodReg[reg];
         if (rawImpact < 0.16) continue;
@@ -1049,12 +1070,12 @@
     const m = state.metrics;
     const avgRatio = m.ratioN ? m.ratioSum / m.ratioN : 1;
     const pop = state.pop;
-    const popScore = clamp01(pop / 480) * 100;
+    const popScore = clamp01(pop / 600) * 100;
     const foodScore = clamp01(avgRatio / 1.10);
     const maxPop = Math.max(m.maxPop, 1);
     const safetyScore = clamp01(1 - (m.popLost / maxPop) * 2.2 - m.breaches * 0.02);
     const wetlandTiles = state.tiles.filter(t => t.use === 'wetland').length;
-    const ecoScore = clamp01(wetlandTiles / 16);
+    const ecoScore = clamp01(wetlandTiles / 20);
     const resilience = Math.round(100 * (0.45 * foodScore + 0.30 * safetyScore + 0.25 * ecoScore));
     const research = Math.round(100 * surveySum(state) / (REGIONS.length * 2));
     const overall = Math.round(0.40 * popScore + 0.30 * resilience + 0.30 * research);
@@ -1067,7 +1088,7 @@
     else if (popScore < 25 && resilience < 45) { title = '淤沙故道 · 长卷残章'; subtitle = '城邑数毁，田庐屡废，唯余淤沙与古河道'; mood = 'ruin'; }
     else { title = '水乡岁晚 · 半卷长歌'; subtitle = '兴废相寻，留待后人续写'; mood = 'bittersweet'; }
 
-    let grade = overall >= 78 ? '甲' : overall >= 62 ? '乙' : overall >= 45 ? '丙' : '丁';
+    let grade = overall >= 82 ? '甲' : overall >= 66 ? '乙' : overall >= 48 ? '丙' : '丁';
 
     return {
       overall, grade, title, subtitle, mood,
@@ -1086,7 +1107,7 @@
   // ------------------------------------------------------------------ 存档
   function serialize(state) {
     return JSON.stringify({
-      v: 1, seed: state.seed, rng: state._rng.getState(), originId: state.originId,
+      v: 2, seed: state.seed, rng: state._rng.getState(), originId: state.originId,
       turn: state.turn, ended: state.ended, tiles: state.tiles,
       regions: state.regions.map(r => ({ id: r.id, survey: r.survey })),
       pop: state.pop, gp: state.gp, gpMax: state.gpMax,
@@ -1097,7 +1118,7 @@
   function deserialize(json) {
     try {
       const d = JSON.parse(json);
-      if (!d || d.v !== 1 || !Array.isArray(d.tiles) || d.tiles.length !== ROWS * COLS) return null;
+      if (!d || d.v !== 2 || !Array.isArray(d.tiles) || d.tiles.length !== ROWS * COLS) return null;
       const state = {
         seed: d.seed, _rng: mulberry32(d.seed), originId: d.originId, turn: d.turn, ended: d.ended,
         tiles: d.tiles,
@@ -1121,7 +1142,7 @@
     ROWS, COLS, SIZE, HEXW, ROWSTEP, POP_NEED,
     TERRAIN_NAMES, USE, USE_NAMES: Object.keys(USE).reduce((o, k) => (o[k] = USE[k].name, o), {}),
     ACTIONS, REGION_ACTIONS, ORIGINS, REGIONS, ERAS, TURNS, TURN_STARTS, TRAIT_NAMES, TRAIT_DESC, LAKE_CELLS,
-    RIVER_PATH, TRIBUTARIES,
+    RIVER_PATH, TRIBUTARIES, RIVER_NAMES, regionOf,
     createGame, analyzeTile, simulateTile, previewAct, canAct, act, canRegionAct, regionAct, serialize, deserialize, FLOOD_AMP_K,
     hexDistRC, nearestSettle, isOwned, isVisible, ownedIds, neighborTiles, radiusOf, SETTLE_RADIUS, SIGHT_EXTRA,
     endTurn, finalScore, applyEvent, eventForTurn,

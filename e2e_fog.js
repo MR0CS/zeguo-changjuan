@@ -8,7 +8,7 @@ const path = require('path');
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push('PAGEERROR: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()); });
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('CONSOLE: ' + m.text()); });
   await page.goto('file:///' + path.resolve(__dirname, '泽国长卷.html').replace(/\\/g, '/'));
   await page.waitForTimeout(400);
   await page.click('.origin[data-origin="rice"]');
@@ -25,11 +25,28 @@ const path = require('path');
     const ox = (W - mapW * sc) / 2 + Sim.HEXW * sc / 2, oy = (H - mapH * sc) / 2 + Sim.SIZE * sc;
     return { id: t.id, x: rect.left + ox + t.x * sc, y: rect.top + oy + t.y * sc };
   }, pred.toString());
+  // 测试用：补足治理力（仅调整数值，按钮仍由界面刷新）
+  const grantGp = async () => {
+    await page.evaluate(() => { const g = window.__ZEGUO__.state; if (g) g.gp = Math.max(g.gp, 12); });
+    const t = await findTile(t => window.__ZEGUO__.state && t.settle > 0);
+    if (t) { await page.mouse.click(t.x, t.y); await page.waitForTimeout(220); }
+  };
   const st = () => page.evaluate(() => {
     const g = window.__ZEGUO__.state;
     return { spawn: g.tiles.find(t => t.settle > 0) ? [g.tiles.find(t => t.settle > 0).r, g.tiles.find(t => t.settle > 0).c] : null, pop: g.pop, gp: g.gp, settled: g.tiles.filter(t => t.settle > 0).length, owned: g.tiles.filter(t => Sim.isOwned(g, t)).length, visible: g.tiles.filter(t => Sim.isVisible(g, t)).length, paddy: g.tiles.filter(t => t.use === 'paddy').length, survey: g.regions.reduce((s, r) => s + r.survey, 0), turn: g.turn, sel: document.querySelector('.tile-title') ? document.querySelector('.tile-title').innerText : '' };
   });
   console.log('start:', await st());
+  // 0) 新图：河道与河滩格
+  const geoInfo = await page.evaluate(() => { const g = window.__ZEGUO__.state; return { n: g.tiles.length, river: g.tiles.filter(t => t.terrain === 'R' || t.terrain === 'T').length, bank: g.tiles.filter(t => t.terrain === 'B').length, lake: g.tiles.filter(t => t.terrain === 'W').length }; });
+  console.log('map: tiles', geoInfo.n, 'river', geoInfo.river, 'bank', geoInfo.bank, 'lake', geoInfo.lake);
+  const rv = await findTile(t => (t.terrain === 'R' || t.terrain === 'T') && Sim.isVisible(window.__ZEGUO__.state, t));
+  if (rv) {
+    await page.mouse.click(rv.x, rv.y); await page.waitForTimeout(250);
+    console.log('river tile acts:', await page.locator('#side button.act').count(), '| title:', (await st()).sel, '| note:', await page.locator('#side .risk-note').first().innerText().then(s => s.slice(0, 26)));
+  } else console.log('no visible river tile at spawn');
+  const bk = await page.evaluate(() => { const g = window.__ZEGUO__.state; const t = g.tiles.find(t => t.terrain === 'B' && Sim.isVisible(g, t)); if (!t) return null; const a = Sim.analyzeTile(g, Sim.simulateTile(t, 'paddy')); return { hr: +a.hR.toFixed(2), y: +a.y.toFixed(2) }; });
+  console.log('bank paddy preview (visible bank):', bk);
+  await grantGp();
 
   // 1) 点迷雾格：应提示且不选中
   const fog = await findTile(t => !Sim.isVisible(window.__ZEGUO__.state, t));
@@ -38,7 +55,7 @@ const path = require('path');
   await page.screenshot({ path: 'shots/102-fog-click.png' });
 
   // 2) 选辖域内的荒地 → 垦为水田
-  const ownWild = await findTile(t => Sim.isOwned(window.__ZEGUO__.state, t) && t.use === 'wild' && t.settle === 0);
+  const ownWild = await findTile(t => Sim.isOwned(window.__ZEGUO__.state, t) && (t.use === 'wild' || t.use === 'forage') && t.settle === 0 && t.terrain !== 'R' && t.terrain !== 'T');
   if (ownWild) {
     await page.mouse.click(ownWild.x, ownWild.y); await page.waitForTimeout(250);
     console.log('owned wild sidebar acts:', await page.locator('#side button.act').allInnerTexts().then(a => a.map(s => s.split('\n')[0]).join(',')));

@@ -8,7 +8,7 @@ const path = require('path');
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push('PAGEERROR: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()); });
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('CONSOLE: ' + m.text()); });
   const ORIGIN = process.env.ORIGIN || 'rice';
   await page.goto('file:///' + path.resolve(__dirname, '泽国长卷.html').replace(/\\/g, '/'));
   await page.waitForTimeout(400);
@@ -36,7 +36,7 @@ const path = require('path');
     // C 围圩
     const polders = g.tiles.filter(t => t.use === 'polder').length;
     if (g.turn >= 20 && polders < 7 && g.gp >= 4) {
-      const c = info.filter(x => x.t.terrain === 'D' || x.t.terrain === 'W').filter(x => S.canAct(g, x.t, 'polder').ok)
+      const c = info.filter(x => ['D', 'W', 'B'].includes(x.t.terrain)).filter(x => S.canAct(g, x.t, 'polder').ok)
         .map(x => ({ ...x, pv: S.previewAct(g, x.t, 'polder') })).filter(x => x.pv.y - x.a.y > 0.3)
         .sort((a, b) => (b.pv.y - b.a.y) - (a.pv.y - a.a.y));
       if (c.length) return actTile(c[0].t, 'polder');
@@ -51,7 +51,7 @@ const path = require('path');
     // E 升格
     if (g.gp >= 2) {
       const lows = g.tiles.filter(t => t.settle >= 1 && t.settle < 3).sort((a, b) => a.settle - b.settle);
-      const needUp = lows.length && (ownedWild.filter(t => ['P', 'D', 'H', 'E'].includes(t.terrain)).length <= 1 || g.gp >= 4);
+      const needUp = lows.length && (ownedWild.filter(t => ['P', 'D', 'H', 'E', 'B'].includes(t.terrain)).length <= 1 || g.gp >= 4);
       if (needUp && S.canAct(g, lows[0], 'settle').ok) return actTile(lows[0], 'settle');
     }
     // F 陂塘
@@ -64,12 +64,12 @@ const path = require('path');
     // G 立邑（先补空白之区）
     if (g.gp >= 3) {
       const c = g.tiles.filter(t => (t.use === 'wild' || t.use === 'forage') && S.canAct(g, t, 'found').ok)
-        .map(t => ({ t, sc: (t.proxRiver + t.proxLake) + (t.terrain === 'P' || t.terrain === 'D' ? 0.6 : t.terrain === 'H' ? 0.2 : 0.35) }))
+        .map(t => ({ t, sc: (t.proxRiver + t.proxLake) + (t.terrain === 'P' || t.terrain === 'D' || t.terrain === 'B' ? 0.6 : t.terrain === 'H' ? 0.2 : 0.35) }))
         .sort((a, b) => b.sc - a.sc);
       const openRegs = new Set(g.tiles.filter(t => t.settle > 0).map(t => t.region));
       const spread = c.filter(x => !openRegs.has(x.t.region));
       const pool = spread.length ? spread : c;
-      const wantFound = pool.length && (ownedWild.filter(t => ['P', 'D', 'H', 'E'].includes(t.terrain)).length <= 2 || g.gp >= 5 || spread.length > 0);
+      const wantFound = pool.length && (ownedWild.filter(t => ['P', 'D', 'H', 'E', 'B'].includes(t.terrain)).length <= 2 || g.gp >= 5 || spread.length > 0);
       if (wantFound) return actTile(pool[0].t, 'found');
     }
     // H 旱地

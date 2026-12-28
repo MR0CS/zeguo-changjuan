@@ -27,7 +27,7 @@ function play(originId, seed) {
       // C 围圩
       const polders = g.tiles.filter(t => t.use === 'polder').length;
       if (g.turn >= 20 && polders < 7 && g.gp >= 4) {
-        const cands = info.filter(x => x.t.terrain === 'D' || x.t.terrain === 'W')
+        const cands = info.filter(x => ['D', 'W', 'B'].includes(x.t.terrain))
           .filter(x => Sim.canAct(g, x.t, 'polder').ok)
           .map(x => ({ ...x, pv: Sim.previewAct(g, x.t, 'polder') }))
           .filter(x => x.pv.y - x.a.y > 0.3)
@@ -45,7 +45,7 @@ function play(originId, seed) {
       // E 升格聚落（无好田可开，或力有富余）
       if (g.gp >= 2) {
         const lows = g.tiles.filter(t => t.settle >= 1 && t.settle < 3).sort((a, b) => a.settle - b.settle);
-        const needUp = lows.length && (ownedWild.filter(t => ['P', 'D', 'H', 'E'].includes(t.terrain)).length <= 1 || g.gp >= 4);
+        const needUp = lows.length && (ownedWild.filter(t => ['P', 'D', 'H', 'E', 'B'].includes(t.terrain)).length <= 1 || g.gp >= 4);
         if (needUp && Sim.canAct(g, lows[0], 'settle').ok) { Sim.act(g, lows[0], 'settle'); add('settle'); continue; }
       }
       // F 陂塘
@@ -59,12 +59,12 @@ function play(originId, seed) {
       // G 立邑（视野内、辖域外的荒地）
       if (g.gp >= 3) {
         const cands = g.tiles.filter(t => (t.use === 'wild' || t.use === 'forage') && Sim.canAct(g, t, 'found').ok)
-          .map(t => ({ t, sc: (t.proxRiver + t.proxLake) + (t.terrain === 'P' || t.terrain === 'D' ? 0.6 : t.terrain === 'H' ? 0.2 : 0.35) }))
+          .map(t => ({ t, sc: (t.proxRiver + t.proxLake) + (t.terrain === 'P' || t.terrain === 'D' || t.terrain === 'B' ? 0.6 : t.terrain === 'H' ? 0.2 : 0.35) }))
           .sort((a, b) => b.sc - a.sc);
         const openRegs = new Set(g.tiles.filter(t => t.settle > 0).map(t => t.region));
         const spread = cands.filter(x => !openRegs.has(x.t.region));
         const pool = spread.length ? spread : cands;
-        const wantFound = pool.length && (ownedWild.filter(t => ['P', 'D', 'H', 'E'].includes(t.terrain)).length <= 2 || g.gp >= 5 || spread.length > 0);
+        const wantFound = pool.length && (ownedWild.filter(t => ['P', 'D', 'H', 'E', 'B'].includes(t.terrain)).length <= 2 || g.gp >= 5 || spread.length > 0);
         if (wantFound) { Sim.act(g, pool[0].t, 'found'); add('found'); continue; }
       }
       // H 旱地

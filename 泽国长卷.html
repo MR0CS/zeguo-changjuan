@@ -287,9 +287,9 @@ button.act.wide{grid-column:1 / -1;}
 #start{
   position:fixed;inset:0;z-index:90;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;
   background:
-    radial-gradient(900px 560px at 50% 12%, rgba(55,110,94,.32), transparent 72%),
-    radial-gradient(700px 500px at 85% 90%, rgba(217,164,65,.08), transparent 70%),
-    linear-gradient(180deg,#0c1814 0%,#08110e 60%,#050b09 100%);
+    radial-gradient(900px 560px at 50% 12%, rgba(55,110,94,.22), transparent 72%),
+    radial-gradient(700px 500px at 85% 90%, rgba(217,164,65,.06), transparent 70%),
+    linear-gradient(180deg,rgba(12,24,20,.86) 0%,rgba(8,17,14,.92) 58%,rgba(5,11,9,.97) 100%);
 }
 #start.hide{display:none;}
 .start-inner{width:min(980px,94vw);padding:36px 0 30px;text-align:center;margin:auto;}
@@ -378,6 +378,9 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
 .undo-bar button:hover{background:rgba(217,164,65,.22);}
 .undo-bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);}
 
+/* 开始界面时隐藏底下的 HUD 与底栏，只露淡地图 */
+body.starting #hud, body.starting #ticker, body.starting #layerBar, body.starting #legend{visibility:hidden;}
+
 </style>
 </head>
 <body>
@@ -435,7 +438,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   'use strict';
 
   // ------------------------------------------------------------------ 基本常量
-  const ROWS = 9, COLS = 13, SIZE = 34;
+  const ROWS = 12, COLS = 17, SIZE = 34;
   const HEXW = Math.sqrt(3) * SIZE;       // 58.89 px
   const ROWSTEP = 1.5 * SIZE;             // 51 px
   const POP_NEED = 0.12;                  // 每万人每回合口粮
@@ -464,47 +467,65 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   }
 
   // ------------------------------------------------------------------ 地图数据
+  // 12×17 六边形地图（odd-r 偏移）。地形代号：
+  //   M 山地  H 丘陵  P 冲积平原  D 低洼湖沼地  W 湖泊湿地  E 河口三角洲
+  //   R 长江干流河道（占格）  T 支流河道（占格，见 TRIBUTARIES）
+  //   B 河滩地：不直接写在图里——凡紧邻河道（R/T）的冲积平原 / 低地，在 buildTiles 中自动化为河滩。
   const TERR = [
-    'MMHHHPPHHHMMM',
-    'MHHPPPPPPHHMM',
-    'MHPPPPPPPPHHM',
-    'HPPPPPPPPPPHM',
-    'PPPPPPPPPPPPE',
-    'DDDDPPPPPDDPE',
-    'DWWDDPDWWDWWP',
-    'HWWWHHHWWDWWH',
-    'MHHHHMHHHHMMM'
+    'MMTTHHHMMMHHHHPPP',
+    'MMHTHHPHHHPPHPPPP',
+    'MHPPTPPPHHPPHPPPP',
+    'HPDDTPPPWWDPPPDPP',
+    'HPPDPTPPDPPPPPPPE',
+    'PDPPDTRPDPRRRPPPE',
+    'RRRPRRRRRDRPDRRRR',
+    'HDRRDPPDRRDPTPPPE',
+    'HDWWDPPPHWWPTWWWE',
+    'HWWWDPPDWWWTTWWWE',
+    'HTWTTPHHHWHTTPHHE',
+    'TTHMTTHTTTMTMHHME'
   ];
 
-  const RIVER_PATH = [[4, 0], [4, 1], [4, 2], [4, 3], [4, 4], [5, 4], [5, 5], [5, 6], [5, 7], [5, 8], [5, 9], [5, 10], [5, 11], [5, 12]];
+  // 长江干流（西陵峡出 → 荆江曲流 → 武汉 → 九江 → 皖江 → 河口），自西向东占 21 格
+  const RIVER_PATH = [[6, 0], [6, 1], [6, 2], [7, 2], [7, 3], [6, 4], [6, 5], [6, 6], [5, 6], [6, 7], [6, 8], [7, 8], [7, 9], [6, 10], [5, 10], [5, 11], [5, 12], [6, 13], [6, 14], [6, 15], [6, 16]];
 
-  // 装饰性支流（不参与水动力计算）
+  // 支流河道（占格，汇入长江干流或湖泊）
   const TRIBUTARIES = {
-    han: [[0, 5], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5]],
-    xiang: [[8, 2], [7, 2]],
-    gan: [[8, 8], [7, 8]],
-    qingyi: [[3, 9], [4, 9]]
+    han: [[0, 2], [0, 3], [1, 3], [2, 4], [3, 4], [4, 5], [5, 5]],
+    xiang: [[11, 5], [11, 4], [10, 4], [10, 3]],
+    yuan: [[11, 0], [11, 1], [10, 1]],
+    gan: [[11, 7], [11, 8], [11, 9]],
+    xin: [[11, 11], [10, 11], [9, 11]],
+    qingyi: [[10, 12], [9, 12], [8, 12], [7, 12]]
   };
+  const RIVER_NAMES = { chang: '长江干流', han: '汉水', xiang: '湘江', yuan: '沅水', gan: '赣江', xin: '信江', qingyi: '青弋江' };
 
   const LAKE_CELLS = {
-    dongting: { name: '洞庭湖', cells: [[6, 1], [6, 2], [7, 1], [7, 2], [7, 3]], labelAt: [2.35, 7.05] },
-    poyang: { name: '鄱阳湖', cells: [[6, 7], [6, 8], [7, 7], [7, 8]], labelAt: [7.55, 7.0] },
-    taihu: { name: '太湖', cells: [[6, 10], [6, 11], [7, 10], [7, 11]], labelAt: [10.55, 7.02] },
-    chaohu: { name: '巢湖', cells: [[3, 7]], labelAt: [7.0, 3.0] }
+    dongting: { name: '洞庭湖', cells: [[8, 2], [8, 3], [9, 1], [9, 2], [9, 3], [10, 2]], labelAt: [2.1, 8.95] },
+    poyang: { name: '鄱阳湖', cells: [[8, 9], [8, 10], [9, 8], [9, 9], [9, 10], [10, 9]], labelAt: [8.95, 8.95] },
+    taihu: { name: '太湖', cells: [[8, 13], [8, 14], [8, 15], [9, 13], [9, 14], [9, 15]], labelAt: [14.15, 8.55] },
+    chaohu: { name: '巢湖', cells: [[3, 8], [3, 9]], labelAt: [8.15, 3.05] }
   };
 
   const REGIONS = [
-    { id: 0, name: '江汉平原', short: '江汉', labelAt: [2.75, 1.35] },
-    { id: 1, name: '洞庭湖平原', short: '洞庭', labelAt: [2.1, 8.1] },
-    { id: 2, name: '鄱阳湖—赣江下游', short: '鄱阳', labelAt: [7.55, 8.1] },
-    { id: 3, name: '皖江—巢湖', short: '皖江', labelAt: [7.7, 1.35] },
-    { id: 4, name: '太湖—长江三角洲', short: '太湖', labelAt: [11.25, 8.05] }
+    { id: 0, name: '江汉平原', short: '江汉', labelAt: [2.75, 1.05] },
+    { id: 1, name: '洞庭湖平原', short: '洞庭', labelAt: [2.1, 11.4] },
+    { id: 2, name: '鄱阳湖—赣江下游', short: '鄱阳', labelAt: [8.15, 11.4] },
+    { id: 3, name: '皖江—巢湖', short: '皖江', labelAt: [8.3, 1.05] },
+    { id: 4, name: '太湖—长江三角洲', short: '太湖', labelAt: [13.55, 10.6] }
   ];
 
-  const TERRAIN_NAMES = { M: '山地', H: '丘陵', P: '冲积平原', D: '低洼湖沼地', W: '湖泊湿地', E: '河口三角洲' };
+  function regionOf(r, c) {
+    if (c <= 5) return r <= 5 ? 0 : 1;
+    if (c <= 11) return r <= 5 ? 3 : 2;
+    return r <= 2 ? 3 : 4;
+  }
+
+  const TERRAIN_NAMES = { M: '山地', H: '丘陵', P: '冲积平原', D: '低洼湖沼地', W: '湖泊湿地', E: '河口三角洲', B: '河滩地', R: '大江河道', T: '支流河道' };
 
   const USE = {
     wild: { name: '荒芜', base: 0.03 },
+    river: { name: '江河水道', base: 0.20 },
     wetland: { name: '湖沼湿地', base: 0.22 },
     forage: { name: '渔猎采集', base: 0.42 },
     paddy: { name: '水田', base: 1.20 },
@@ -512,11 +533,13 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     polder: { name: '圩田', base: 1.95 }
   };
 
+  // 河滩地（B）：水滨新淤，最宜稻作（paddy 1.06），然地势低、紧邻河道，洪险为诸地形之最；
+  //              距水至近，旱损几可忽略；可围圩、可立邑、可还滩。
   const SUIT = {
-    paddy: { M: 0, H: 0.30, P: 1.0, D: 1.0, W: 0.82, E: 0.86 },
-    dry: { M: 0, H: 0.82, P: 1.0, D: 0.78, W: 0.55, E: 0.72 },
-    polder: { M: 0, H: 0, P: 0.95, D: 1.0, W: 0.92, E: 0.82 },
-    forage: { M: 0.65, H: 0.9, P: 0.55, D: 0.95, W: 0, E: 0.7 }
+    paddy: { M: 0, H: 0.30, P: 1.0, D: 1.0, W: 0.82, E: 0.86, B: 1.06 },
+    dry: { M: 0, H: 0.82, P: 1.0, D: 0.78, W: 0.55, E: 0.72, B: 0.86 },
+    polder: { M: 0, H: 0, P: 0.95, D: 1.0, W: 0.92, E: 0.82, B: 1.02 },
+    forage: { M: 0.65, H: 0.9, P: 0.55, D: 0.95, W: 0, E: 0.7, B: 0.95 }
   };
 
   const WLOG_TOL = { paddy: 0.45, dry: 1.0, polder: 0.22, forage: 0.25, wetland: 0.12 };
@@ -652,61 +675,53 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
 
   // ------------------------------------------------------------------ 使能赛局
   function buildTiles(seed) {
-    const riverPts = RIVER_PATH.map(([r, c]) => ({ x: HEXW * (c + 0.5 * (r & 1)), y: ROWSTEP * r }));
-    const lakeCellMap = {};
-    const lakeXY = [];
-    Object.keys(LAKE_CELLS).forEach(k => {
-      LAKE_CELLS[k].cells.forEach(([r, c]) => lakeXY.push({ x: HEXW * (c + 0.5 * (r & 1)), y: ROWSTEP * r }));
-    });
+    // 河道归属（chang / han / xiang / yuan / gan / xin / qingyi）
+    const riverOwner = {};
+    RIVER_PATH.forEach(([r, c]) => { riverOwner[r + ',' + c] = 'chang'; });
+    for (const k of Object.keys(TRIBUTARIES)) for (const [r, c] of TRIBUTARIES[k]) riverOwner[r + ',' + c] = k;
+
+    const riverCells = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (TERR[r][c] === 'R' || TERR[r][c] === 'T') riverCells.push({ r, c });
+    const lakeCells = [], lakeCellKey = {};
+    Object.keys(LAKE_CELLS).forEach(k => LAKE_CELLS[k].cells.forEach(([r, c]) => { lakeCells.push({ r, c, k }); lakeCellKey[r + ',' + c] = k; }));
 
     const tiles = [];
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
-        let terrain = TERR[r][c];
-        let lakeId = lakeCellMap[r + ',' + c] || null;
+        const terra = TERR[r][c];
+        let dRiver = 99;
+        for (const rc of riverCells) { const d = hexDistRC(r, c, rc.r, rc.c); if (d < dRiver) dRiver = d; }
+        let terrain = terra;
+        // 河滩地：紧邻河道的冲积平原 / 低洼地
+        if (dRiver === 1 && (terra === 'P' || terra === 'D')) terrain = 'B';
+        const lakeId = lakeCellKey[r + ',' + c] || null;
         if (lakeId) terrain = 'W';
+        const riverKey = riverOwner[r + ',' + c] || null;
+
+        let dLake = 99;
+        for (const lc of lakeCells) { const d = hexDistRC(r, c, lc.r, lc.c); if (d < dLake) dLake = d; }
+        const proxRiver = riverKey ? 1 : 0.95 * Math.pow(0.68, Math.max(0, dRiver - 1));
+        const proxLake = terrain === 'W' ? 1 : 0.72 * Math.pow(0.68, Math.max(0, dLake - 1));
+
         const x = HEXW * (c + 0.5 * (r & 1)), y = ROWSTEP * r;
-        const base = { M: 88, H: 68, P: 46, D: 24, W: 5, E: 12 }[terrain];
-        const vr = { M: 7, H: 6, P: 7, D: 5, W: 2, E: 3 }[terrain];
+        const base = { M: 88, H: 68, P: 46, D: 24, W: 5, E: 12, B: 20, R: 8, T: 14 }[terrain];
+        const vr = { M: 7, H: 6, P: 7, D: 5, W: 2, E: 3, B: 4, R: 2, T: 3 }[terrain];
         let elev = base + (hash(r, c, seed + 3) - 0.5) * 2 * vr;
-        if (c >= 11 && terrain !== 'W' && terrain !== 'M') elev -= 4;
+        if (c >= COLS - 2 && !['W', 'M', 'R', 'T'].includes(terrain)) elev -= 4;
         elev = clamp(elev, 2, 96);
 
-        // 区域
-        let region;
-        if (c >= 10) region = 4;
-        else if (c >= 6) region = r >= 6 ? 2 : 3;
-        else region = r >= 6 ? 1 : 0;
-
-        // 距河
-        let dRiver = Infinity;
-        for (let i = 0; i < riverPts.length - 1; i++) {
-          const a = riverPts[i], b = riverPts[i + 1];
-          const vx = b.x - a.x, vy = b.y - a.y;
-          const L2 = vx * vx + vy * vy || 1;
-          const tt = clamp(((x - a.x) * vx + (y - a.y) * vy) / L2, 0, 1);
-          const dx = x - (a.x + tt * vx), dy = y - (a.y + tt * vy);
-          const d = Math.sqrt(dx * dx + dy * dy);
-          if (d < dRiver) dRiver = d;
-        }
-        let dLake = Infinity;
-        for (const p of lakeXY) {
-          const d = Math.hypot(x - p.x, y - p.y);
-          if (d < dLake) dLake = d;
-        }
-        const proxRiver = Math.exp(-dRiver / (1.5 * HEXW));
-        const proxLake = lakeId ? 1 : Math.exp(-dLake / (1.22 * HEXW));
+        const region = regionOf(r, c);
 
         // 隐伏土性（调查后可见）
         let trait = 'none';
-        if (!lakeId && terrain !== 'M' && terrain !== 'W') {
+        if (!lakeId && !['M', 'W', 'R', 'T'].includes(terrain)) {
           const th = hash(r, c, seed + 11);
           trait = th < 0.24 ? 'silt' : th < 0.45 ? 'clay' : th < 0.61 ? 'peat' : 'none';
         }
 
-        const use = terrain === 'W' ? 'wetland' : 'wild';
+        const use = terrain === 'W' ? 'wetland' : (terrain === 'R' || terrain === 'T') ? 'river' : 'wild';
         tiles.push({
-          id: tiles.length, r, c, x, y, region, terrain, lakeId, elev: +elev.toFixed(1),
+          id: tiles.length, r, c, x, y, region, terrain, lakeId, river: riverKey, elev: +elev.toFixed(1),
           proxRiver: +proxRiver.toFixed(3), proxLake: +proxLake.toFixed(3),
           dRiver, dLake, trait, use,
           pond: false, dike: 0, settle: 0, breached: false, breachTurn: -1,
@@ -750,9 +765,9 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     // 先民随机择一水滨立邑（出生点随机）
     // 每个子区各挑出几处「土宜足以养人」的水滨沃土，再随机择一区、择一地
     const regionCands = REGIONS.map(rg => {
-      const list = tiles.filter(t => t.region === rg.id && (t.terrain === 'P' || t.terrain === 'D') && (t.proxRiver + t.proxLake) >= 0.28)
+      const list = tiles.filter(t => t.region === rg.id && ['P', 'D', 'E', 'B'].includes(t.terrain) && (t.proxRiver + t.proxLake) >= 0.28)
         .map(t => {
-          const good = neighborTiles(state, t).filter(n => ['P', 'D', 'E'].includes(n.terrain) && n.use === 'wild');
+          const good = neighborTiles(state, t).filter(n => ['P', 'D', 'E', 'B'].includes(n.terrain) && n.use === 'wild');
           const ys = good.map(n => analyzeTile(state, simulateTile(n, 'paddy')).y).sort((a, b) => b - a);
           return { t, good: good.length, score: (ys[0] || 0) + (ys[1] || 0) + (ys[2] || 0) };
         })
@@ -791,7 +806,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     const rest = ring.filter(t => t.use === 'wild').sort(byWater);
     for (const t of rest) {
       if (supply0 >= state.pop * POP_NEED * 1.08) break;
-      if (t.terrain === 'P' || t.terrain === 'D') t.use = 'paddy'; else t.use = 'forage';
+      if (['P', 'D', 'B', 'E'].includes(t.terrain)) t.use = 'paddy'; else t.use = 'forage';
       supply0 = 0;
       for (const x of tiles) if (isOwned(state, x)) supply0 += analyzeTile(state, x).y;
     }
@@ -816,7 +831,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   function storageOf(state) {
     let s = 0;
     for (const t of state.tiles) {
-      if (t.use === 'polder') s += t.terrain === 'W' ? 1.0 : t.terrain === 'D' ? 0.7 : 0.3;
+      if (t.use === 'polder') s += t.terrain === 'W' ? 1.0 : t.terrain === 'D' ? 0.75 : t.terrain === 'B' ? 0.6 : t.terrain === 'E' ? 0.45 : 0.3;
       else if (t.terrain === 'W' && t.use !== 'wetland') s += 0.5;
     }
     return s;
@@ -846,8 +861,12 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
       const y = USE.wild.base * era.mult;
       return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: Math.max(tile.proxRiver, tile.proxLake), mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
     }
+    if (use === 'river') {
+      const y = USE.river.base * Math.pow(era.mult, 0.7) * (state.mods.forageBonus > 1 ? 1.05 : 1);
+      return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: 1, mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
+    }
     if (use === 'wetland') {
-      const tMul = tile.terrain === 'W' ? 1 : tile.terrain === 'D' ? 0.78 : tile.terrain === 'E' ? 0.6 : 0.5;
+      const tMul = tile.terrain === 'W' ? 1 : tile.terrain === 'D' ? 0.78 : tile.terrain === 'B' ? 0.8 : tile.terrain === 'E' ? 0.6 : 0.5;
       const y = USE.wetland.base * Math.pow(era.mult, 0.7) * tMul * (state.mods.forageBonus > 1 ? 1.05 : 1);
       return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: 1, mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
     }
@@ -875,7 +894,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     // 洪：河道漫溢 + 湖泊高水 + 海潮
     const freg = state.floodReg[tile.region];
     let hRiver = proxR * (0.10 + 0.46 * low) * clim.floodPress * ctx.floodAmp * freg;
-    const coast = clamp01((tile.c - 9) / 3);
+    const coast = clamp01((tile.c - (COLS - 4)) / 3);
     hRiver += coast * clim.sea * 0.38 * low * freg;
     const mit = 0.8 * dike;
     const hR = clamp01(hRiver * (1 - mit));
@@ -973,11 +992,12 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     switch (id) {
       case 'found':
         need(use === 'wild' || use === 'forage', '只宜在荒地或渔采之地上立邑');
-        need(terr !== 'M' && terr !== 'W', '山地与湖荡不可立邑');
+        need(terr !== 'M' && terr !== 'W' && terr !== 'R' && terr !== 'T', '山地、湖荡与江河水道不可立邑');
         need(isVisible(state, tile), '云雾未开，不可立邑');
         need(!isOwned(state, tile), '此处已在聚落辖域之内，无须另立新邑');
         break;
       case 'paddy':
+        need(terr !== 'R' && terr !== 'T', '江河水道不可垦殖');
         need(use !== 'paddy', '已是水田');
         need(use !== 'polder', '圩田欲改水田，须先退田还湖');
         need(terr !== 'M', '山地不可开垦');
@@ -986,19 +1006,21 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
       case 'dry':
         need(use !== 'dry', '已是旱地');
         need(use !== 'polder', '圩田不宜改为旱地');
-        need(['P', 'H', 'D', 'E'].includes(terr), '旱地只宜于平原、丘陵与高埠');
+        need(['P', 'H', 'D', 'E', 'B'].includes(terr), '旱地只宜于平原、丘陵、河滩与高埠');
         need(use !== 'wetland', '湿地不可直接垦作旱地');
         break;
       case 'forage':
+        need(use !== 'river', '江河水道不可另作渔采——舟楫渔捞之利已自计入');
         need(['wild', 'paddy', 'dry'].includes(use), use === 'polder' ? '圩田若弃耕，请用「退田还湖」' : '此处已是渔采或水面');
         break;
       case 'polder':
         need(era.id >= 4, `圩田之法尚未成熟（进入「帝国水利」后解锁）`);
         need(use !== 'polder', '已是圩田');
-        need(['P', 'D', 'W', 'E'].includes(terr), '圩田只宜于湖滨低地、平原与洲渚');
+        need(['P', 'D', 'W', 'E', 'B'].includes(terr), '圩田只宜于湖滨低地、平原、河滩与洲渚');
         need(tile.proxRiver + tile.proxLake > 0.18 || terr === 'D', '需临水低地才能围圩');
         break;
       case 'dike':
+        need(terr !== 'R' && terr !== 'T', '江河水道无须筑堤——堤防筑于河滩与田亩之上');
         need(terr !== 'M' && terr !== 'H', '山地丘陵无须筑堤');
         need(!(terr === 'W' && use === 'wetland'), '湖荡水面无从筑堤');
         need(tile.proxRiver + tile.proxLake > 0.16 || tile.elev < 50, '此处地势高亢，无洪水之虞');
@@ -1016,7 +1038,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
       case 'restore':
         need(tile.settle === 0, '聚落所在之地不可还湖');
         need(CULT[use] === 1, '此处本非田亩');
-        need(terr === 'W' || terr === 'D' || (terr === 'P' && tile.elev < 40) || terr === 'E', '此处非低洼水滨，无需还湖');
+        need(terr === 'W' || terr === 'D' || terr === 'B' || (terr === 'P' && tile.elev < 40) || terr === 'E', '此处非低洼水滨，无需还湖');
         break;
       default: ok = false; reason = '未知行动';
     }
@@ -1206,8 +1228,10 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   };
 
   function expandDongting(state) {
-    // 洞庭湖滨最低的 2 块 D 类低地没入湖中（不动已有聚落与圩田所在格？——洪水无情，一并没入）
-    const cands = state.tiles.filter(t => t.region === 1 && t.terrain === 'D' && t.use !== 'wetland')
+    // 荆江壅水：洞庭湖滨最低的两块临湖之地（河滩、低地）没入湖中（聚落与田亩一并随波）
+    const lakeCells = state.tiles.filter(t => t.region === 1 && t.terrain === 'W');
+    const cands = state.tiles.filter(t => t.region === 1 && !['W', 'R', 'T'].includes(t.terrain) &&
+        lakeCells.some(w => hexDistRC(w.r, w.c, t.r, t.c) === 1))
       .sort((a, b) => a.elev - b.elev).slice(0, 2);
     for (const t of cands) {
       t.terrain = 'W';
@@ -1270,7 +1294,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
 
     // 2. 洪水（同幕若已发洪水，则不再叠加旱灾；只冲本邑辖域内的地片）
     let hadFlood = false;
-    const floodW = REGIONS.map((rg, i) => ownedTiles.filter(x => x.region === i && x.terrain !== 'M' && x.terrain !== 'H').length);
+    const floodW = REGIONS.map((rg, i) => ownedTiles.filter(x => x.region === i && !['M', 'H', 'R', 'T'].includes(x.terrain)).length);
     const anyFloodable = floodW.reduce((a, b) => a + b, 0);
     if (anyFloodable > 0 && rnd() < clim.pFlood) {
       hadFlood = true;
@@ -1280,9 +1304,9 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
       let damaged = 0, breach = 0, settleLost = 0, d = 0, maxImpact = 0;
       const notes = [];
       for (const tile of ownedTiles) {
-        if (tile.region !== reg || tile.terrain === 'M' || tile.terrain === 'H') continue;
+        if (tile.region !== reg || ['M', 'H', 'R', 'T'].includes(tile.terrain)) continue;
         const low = clamp01((100 - tile.elev) / 100);
-        const coast = clamp01((tile.c - 9) / 3);
+        const coast = clamp01((tile.c - (COLS - 4)) / 3);
         const expo = clamp01(tile.proxRiver * (0.30 + 0.70 * low) + 0.45 * tile.proxLake * low + 0.30 * low + coast * clim.sea * 0.5);
         const rawImpact = expo * sev * amp * state.floodReg[reg];
         if (rawImpact < 0.16) continue;
@@ -1477,12 +1501,12 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     const m = state.metrics;
     const avgRatio = m.ratioN ? m.ratioSum / m.ratioN : 1;
     const pop = state.pop;
-    const popScore = clamp01(pop / 480) * 100;
+    const popScore = clamp01(pop / 600) * 100;
     const foodScore = clamp01(avgRatio / 1.10);
     const maxPop = Math.max(m.maxPop, 1);
     const safetyScore = clamp01(1 - (m.popLost / maxPop) * 2.2 - m.breaches * 0.02);
     const wetlandTiles = state.tiles.filter(t => t.use === 'wetland').length;
-    const ecoScore = clamp01(wetlandTiles / 16);
+    const ecoScore = clamp01(wetlandTiles / 20);
     const resilience = Math.round(100 * (0.45 * foodScore + 0.30 * safetyScore + 0.25 * ecoScore));
     const research = Math.round(100 * surveySum(state) / (REGIONS.length * 2));
     const overall = Math.round(0.40 * popScore + 0.30 * resilience + 0.30 * research);
@@ -1495,7 +1519,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     else if (popScore < 25 && resilience < 45) { title = '淤沙故道 · 长卷残章'; subtitle = '城邑数毁，田庐屡废，唯余淤沙与古河道'; mood = 'ruin'; }
     else { title = '水乡岁晚 · 半卷长歌'; subtitle = '兴废相寻，留待后人续写'; mood = 'bittersweet'; }
 
-    let grade = overall >= 78 ? '甲' : overall >= 62 ? '乙' : overall >= 45 ? '丙' : '丁';
+    let grade = overall >= 82 ? '甲' : overall >= 66 ? '乙' : overall >= 48 ? '丙' : '丁';
 
     return {
       overall, grade, title, subtitle, mood,
@@ -1514,7 +1538,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   // ------------------------------------------------------------------ 存档
   function serialize(state) {
     return JSON.stringify({
-      v: 1, seed: state.seed, rng: state._rng.getState(), originId: state.originId,
+      v: 2, seed: state.seed, rng: state._rng.getState(), originId: state.originId,
       turn: state.turn, ended: state.ended, tiles: state.tiles,
       regions: state.regions.map(r => ({ id: r.id, survey: r.survey })),
       pop: state.pop, gp: state.gp, gpMax: state.gpMax,
@@ -1525,7 +1549,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   function deserialize(json) {
     try {
       const d = JSON.parse(json);
-      if (!d || d.v !== 1 || !Array.isArray(d.tiles) || d.tiles.length !== ROWS * COLS) return null;
+      if (!d || d.v !== 2 || !Array.isArray(d.tiles) || d.tiles.length !== ROWS * COLS) return null;
       const state = {
         seed: d.seed, _rng: mulberry32(d.seed), originId: d.originId, turn: d.turn, ended: d.ended,
         tiles: d.tiles,
@@ -1549,7 +1573,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     ROWS, COLS, SIZE, HEXW, ROWSTEP, POP_NEED,
     TERRAIN_NAMES, USE, USE_NAMES: Object.keys(USE).reduce((o, k) => (o[k] = USE[k].name, o), {}),
     ACTIONS, REGION_ACTIONS, ORIGINS, REGIONS, ERAS, TURNS, TURN_STARTS, TRAIT_NAMES, TRAIT_DESC, LAKE_CELLS,
-    RIVER_PATH, TRIBUTARIES,
+    RIVER_PATH, TRIBUTARIES, RIVER_NAMES, regionOf,
     createGame, analyzeTile, simulateTile, previewAct, canAct, act, canRegionAct, regionAct, serialize, deserialize, FLOOD_AMP_K,
     hexDistRC, nearestSettle, isOwned, isVisible, ownedIds, neighborTiles, radiusOf, SETTLE_RADIUS, SIGHT_EXTRA,
     endTurn, finalScore, applyEvent, eventForTurn,
@@ -1592,7 +1616,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   let undoStack = [];
 
   // ------------------------------------------------------------ 本地存档（续卷）
-  const SAVE_KEY = 'zeguo.changjuan.save.v1';
+  const SAVE_KEY = 'zeguo.changjuan.save.v2';
   function saveNow() {
     if (!G || modalOpen) return;
     try { localStorage.setItem(SAVE_KEY, JSON.stringify({ state: S.serialize(G), sel, lastRatio })); } catch (e) { /* 忽略隐私模式等异常 */ }
@@ -1610,7 +1634,8 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
 
   // ------------------------------------------------------------ 调色板
-  const WILD_COL = { M: '#2b3731', H: '#36432f', P: '#3d4b37', D: '#2a433e', W: '#17485a', E: '#1f4a50' };
+  const WILD_COL = { M: '#2b3731', H: '#36432f', P: '#3d4b37', D: '#2a433e', W: '#17485a', E: '#1f4a50', B: '#5a5a40' };
+  const WATER_COL = { R: '#1a4f66', T: '#1e5a70' };
   const HAZ_STOPS = [
     [0.00, [28, 62, 74]], [0.15, [46, 92, 84]], [0.30, [140, 122, 58]], [0.50, [196, 114, 58]], [0.72, [200, 76, 56]], [1.0, [232, 70, 44]]
   ];
@@ -1716,9 +1741,9 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     ctx.strokeStyle = 'rgba(120,170,150,0.035)';
     ctx.lineWidth = 1;
     for (let gx = -S.HEXW * 2; gx < S.HEXW * (S.COLS + 4); gx += 118) {
-      ctx.beginPath(); ctx.moveTo(gx, -60); ctx.lineTo(gx, S.ROWSTEP * 9 + 60); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(gx, -60); ctx.lineTo(gx, S.ROWSTEP * S.ROWS + 60); ctx.stroke();
     }
-    for (let gy = -60; gy < S.ROWSTEP * 9 + 80; gy += 102) {
+    for (let gy = -60; gy < S.ROWSTEP * S.ROWS + 80; gy += 102) {
       ctx.beginPath(); ctx.moveTo(-80, gy); ctx.lineTo(S.HEXW * (S.COLS + 4), gy); ctx.stroke();
     }
     ctx.restore();
@@ -1729,14 +1754,15 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     for (const t of G.tiles) {
       const h = Math.abs(Math.sin(t.id * 12.9898 + 4.1) * 43758.5453) % 1;
       const f = 0.93 + 0.13 * h;
-      let col = null, pattern = null, alpha = 1;
+      const water = t.terrain === 'R' || t.terrain === 'T';
+      let col = null;
       if (layer === 'terrain') {
-        const a = S.analyzeTile(G, t);
-        if (t.use === 'wetland') col = t.terrain === 'W' ? '#16465a' : '#1d4c52';
+        if (water) col = WATER_COL[t.terrain];
+        else if (t.use === 'wetland') col = t.terrain === 'W' ? '#16465a' : '#1d4c52';
         else if (t.use === 'wild') col = WILD_COL[t.terrain];
-        else if (t.use === 'paddy') col = t.terrain === 'D' ? '#4c8154' : t.terrain === 'W' ? '#3f7761' : t.terrain === 'H' ? '#436646' : '#56854f';
-        else if (t.use === 'dry') col = t.terrain === 'H' ? '#7c6f48' : '#8c794c';
-        else if (t.use === 'polder') { col = '#4a968c'; pattern = 'hatch'; }
+        else if (t.use === 'paddy') col = t.terrain === 'D' ? '#4c8154' : t.terrain === 'W' ? '#3f7761' : t.terrain === 'H' ? '#436646' : t.terrain === 'B' ? '#55884f' : '#56854f';
+        else if (t.use === 'dry') col = t.terrain === 'H' ? '#7c6f48' : t.terrain === 'B' ? '#8a7848' : '#8c794c';
+        else if (t.use === 'polder') col = '#4a968c';
         else if (t.use === 'forage') col = '#5c7150';
         if (col) {
           ctx.fillStyle = shade(col, f);
@@ -1747,28 +1773,41 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
           hexPath(t.x, t.y, R); ctx.fill();
         }
       } else if (layer === 'flood') {
-        const rk = riskOf(t);
-        const v = clamp(rk.r.h, 0, 1);
-        ctx.fillStyle = rgb(scaleGrad(HAZ_STOPS, v));
-        hexPath(t.x, t.y, R); ctx.fill();
-        if (t.use === 'wetland') {
-          ctx.fillStyle = 'rgba(4,16,22,0.30)'; hexPath(t.x, t.y, R); ctx.fill();
+        if (water) col = '#14445a';
+        else {
+          const rk = riskOf(t);
+          const v = clamp(rk.r.h, 0, 1);
+          ctx.fillStyle = rgb(scaleGrad(HAZ_STOPS, v));
+          hexPath(t.x, t.y, R); ctx.fill();
+          if (t.use === 'wetland') {
+            ctx.fillStyle = 'rgba(4,16,22,0.30)'; hexPath(t.x, t.y, R); ctx.fill();
+          }
         }
       } else if (layer === 'mod') {
-        let v = 0;
-        if (t.use !== 'wild' && t.use !== 'wetland') v += 0.32;
-        if (t.use === 'polder') v += 0.35;
-        v += (t.dike / 100) * 0.32 + (t.pond ? 0.14 : 0) + t.settle * 0.1;
-        ctx.fillStyle = rgb(scaleGrad(MOD_STOPS, v));
-        hexPath(t.x, t.y, R); ctx.fill();
-      } else if (layer === 'survey') {
-        const lv = G.regions[t.region].survey;
-        const base = lv === 0 ? [26, 44, 42] : lv === 1 ? [47, 94, 84] : [106, 168, 148];
-        ctx.fillStyle = rgb(mixc(base, [base[0] + 14, base[1] + 12, base[2] + 8], h * 0.5));
-        hexPath(t.x, t.y, R); ctx.fill();
-        if (t.use === 'wetland' || t.terrain === 'W') {
-          ctx.fillStyle = 'rgba(4,16,22,0.25)'; hexPath(t.x, t.y, R); ctx.fill();
+        if (water) col = '#143b4d';
+        else {
+          let v = 0;
+          if (t.use !== 'wild' && t.use !== 'wetland') v += 0.32;
+          if (t.use === 'polder') v += 0.35;
+          v += (t.dike / 100) * 0.32 + (t.pond ? 0.14 : 0) + t.settle * 0.1;
+          ctx.fillStyle = rgb(scaleGrad(MOD_STOPS, v));
+          hexPath(t.x, t.y, R); ctx.fill();
         }
+      } else if (layer === 'survey') {
+        if (water) col = '#14445a';
+        else {
+          const lv = G.regions[t.region].survey;
+          const base = lv === 0 ? [26, 44, 42] : lv === 1 ? [47, 94, 84] : [106, 168, 148];
+          ctx.fillStyle = rgb(mixc(base, [base[0] + 14, base[1] + 12, base[2] + 8], h * 0.5));
+          hexPath(t.x, t.y, R); ctx.fill();
+          if (t.use === 'wetland' || t.terrain === 'W') {
+            ctx.fillStyle = 'rgba(4,16,22,0.25)'; hexPath(t.x, t.y, R); ctx.fill();
+          }
+        }
+      }
+      if (col) {
+        ctx.fillStyle = shade(col, water ? 1 : f);
+        hexPath(t.x, t.y, R); ctx.fill();
       }
       // 地片描边
       ctx.strokeStyle = 'rgba(4,10,8,0.42)';
@@ -1787,8 +1826,8 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     // 3. 区域界线
     drawRegionBorders();
 
-    // 4. 水系
-    drawRivers();
+    // 4. 水系：江河水道（占格水域，水面相连并描岸线）与湖面
+    drawWaterBodies();
     drawLakeFeatures();
 
     // 5. 水域名（会被云雾遮住）
@@ -1840,7 +1879,13 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   function drawTerrainGlyph(t) {
     const x = t.x, y = t.y;
     ctx.save();
-    if (t.terrain === 'M' && t.use === 'wild') {
+    if (t.terrain === 'B' && t.use === 'wild') {
+      // 河滩沙洲：细碎砂点与水痕
+      ctx.fillStyle = 'rgba(236,226,186,0.22)';
+      for (const [dx, dy] of [[-9, 4], [-2, 9], [5, 3], [10, 9], [-6, 12], [3, -2]]) { ctx.beginPath(); ctx.arc(x + dx, y + dy, 1.15, 0, TAU); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(180,220,220,0.13)'; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.moveTo(x - 11, y + 1); ctx.quadraticCurveTo(x - 4, y - 2, x + 3, y + 1); ctx.stroke();
+    } else if (t.terrain === 'M' && t.use === 'wild') {
       ctx.fillStyle = 'rgba(255,255,255,0.075)';
       ctx.beginPath(); ctx.moveTo(x - 12, y + 10); ctx.lineTo(x - 3, y - 8); ctx.lineTo(x + 6, y + 10); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.moveTo(x + 2, y + 12); ctx.lineTo(x + 9, y - 1); ctx.lineTo(x + 16, y + 12); ctx.closePath(); ctx.fill();
@@ -1919,27 +1964,55 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     ctx.restore();
   }
 
-  function drawRivers() {
-    const pts = S.RIVER_PATH.map(([r, c]) => { const t = rcTile(r, c); return { x: t.x, y: t.y }; });
-    // 支流
+  // 江河水道：R/T 格的水面连成一体（覆掉格线），描出与陆地相接的岸线，再绘水纹
+  function drawWaterBodies() {
+    const isW = tt => tt.terrain === 'R' || tt.terrain === 'T';
     ctx.save();
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (const key of Object.keys(S.TRIBUTARIES)) {
-      const tp = S.TRIBUTARIES[key].map(([r, c]) => { const t = rcTile(r, c); return { x: t.x, y: t.y }; });
-      smoothPath(tp);
-      ctx.strokeStyle = 'rgba(86,165,190,0.42)'; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.lineJoin = 'round';
+    // 水面：干流略宽、支流略窄，相邻水道格交融为一体
+    for (const t of G.tiles) {
+      if (!isW(t)) continue;
+      const h = Math.abs(Math.sin(t.id * 7.31 + 2.2) * 4375.5) % 1;
+      const base = WATER_COL[t.terrain];
+      ctx.fillStyle = shade(base, 0.94 + 0.12 * h);
+      hexPath(t.x, t.y, S.SIZE - 1 + (t.terrain === 'R' ? 2.4 : 1.5));
+      ctx.fill();
     }
-    // 主河道：外晕、中光、水线
-    const passes = [
-      { w: 17, c: 'rgba(70,175,205,0.08)' },
-      { w: 10, c: 'rgba(76,185,214,0.18)' },
-      { w: 5.2, c: 'rgba(88,196,222,0.32)' },
-      { w: 3.4, c: '#63c3d8' },
-      { w: 1.4, c: 'rgba(210,245,255,0.55)' }
-    ];
-    for (const p of passes) {
-      smoothPath(pts);
-      ctx.strokeStyle = p.c; ctx.lineWidth = p.w; ctx.stroke();
+    // 岸线：水道格与陆地格（或图外）相接的边
+    for (const t of G.tiles) {
+      if (!isW(t)) continue;
+      const odd = t.r & 1;
+      for (const d of DIRS) {
+        const nr = t.r + (odd ? d.do[0] : d.de[0]);
+        const nc = t.c + (odd ? d.do[1] : d.de[1]);
+        let shore = false;
+        if (nr < 0 || nc < 0 || nr >= S.ROWS || nc >= S.COLS) shore = true;
+        else { const n = rcTile(nr, nc); shore = !(n.terrain === 'R' || n.terrain === 'T'); }
+        if (!shore) continue;
+        const R0 = S.SIZE - 0.6;
+        const a = hexCorner(t, d.e[0], R0), b = hexCorner(t, d.e[1], R0);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = 'rgba(6,18,20,0.55)'; ctx.lineWidth = 3.4; ctx.stroke();
+        ctx.strokeStyle = 'rgba(214,206,164,0.46)'; ctx.lineWidth = 1.3; ctx.stroke();
+      }
+    }
+    // 水纹：干流长波、支流短波
+    for (const t of G.tiles) {
+      if (!isW(t)) continue;
+      const main = t.terrain === 'R';
+      ctx.strokeStyle = main ? 'rgba(206,240,250,0.20)' : 'rgba(196,232,244,0.19)';
+      ctx.lineWidth = main ? 1.3 : 1.05;
+      ctx.lineCap = 'round';
+      const ph = ((t.id * 0.37) % 1) * 5 - 2.5;
+      for (let k = 0; k < 2; k++) {
+        const yy = t.y - 6 + k * 11 + Math.sin(t.id * 1.3 + k * 1.7) * 2.2;
+        const half = main ? 19 : 13;
+        ctx.beginPath();
+        ctx.moveTo(t.x - half + ph, yy);
+        ctx.quadraticCurveTo(t.x - half / 2 + ph, yy - 3.4, t.x + ph, yy);
+        ctx.quadraticCurveTo(t.x + half / 2 + ph, yy + 3.4, t.x + half + ph, yy);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -1958,17 +2031,27 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   }
 
   const REGION_LABELS = [
-    { text: '江 汉 平 原', c: 2.55, r: 1.02, size: 14 },
-    { text: '洞 庭 湖 平 原', c: 1.55, r: 8.45, size: 13 },
-    { text: '鄱 阳 湖 — 赣 江 下 游', c: 7.45, r: 8.45, size: 12 },
-    { text: '皖 江 — 巢 湖', c: 7.45, r: 1.02, size: 13 },
-    { text: '太 湖 — 长 江 三 角 洲', c: 11.15, r: 8.45, size: 12 }
+    { text: '江 汉 平 原', c: 2.75, r: 1.05, size: 14 },
+    { text: '洞 庭 湖 平 原', c: 2.35, r: 11.45, size: 13 },
+    { text: '鄱 阳 湖 — 赣 江 下 游', c: 8.3, r: 11.45, size: 12 },
+    { text: '皖 江 — 巢 湖', c: 8.45, r: 1.05, size: 13 },
+    { text: '太 湖 — 长 江 三 角 洲', c: 13.75, r: 10.62, size: 12 }
   ];
   const LAKE_LABELS = [
-    { text: '洞庭湖', c: 2.25, r: 6.45, size: 11 },
-    { text: '鄱阳湖', c: 7.25, r: 6.45, size: 11 },
-    { text: '太湖', c: 10.25, r: 6.45, size: 11 },
-    { text: '巢湖', c: 7.0, r: 3.0, size: 10 }
+    { text: '洞庭湖', c: 2.1, r: 8.95, size: 11 },
+    { text: '鄱阳湖', c: 8.95, r: 8.95, size: 11 },
+    { text: '太湖', c: 14.15, r: 8.55, size: 11 },
+    { text: '巢湖', c: 8.15, r: 3.05, size: 10 }
+  ];
+  const RIVER_LABELS = [
+    { text: '长  江', c: 11.3, r: 4.52, size: 11.5 },
+    { text: '荆 江', c: 4.05, r: 6.62, size: 9.5 },
+    { text: '汉 水', c: 3.1, r: 1.55, size: 10 },
+    { text: '湘 江', c: 4.55, r: 10.62, size: 10 },
+    { text: '沅 水', c: 0.68, r: 10.4, size: 9.5 },
+    { text: '赣 江', c: 8.5, r: 11.32, size: 10 },
+    { text: '信 江', c: 11.62, r: 10.5, size: 9.5 },
+    { text: '青弋江', c: 12.5, r: 8.5, size: 9.5 }
   ];
 
   function drawRegionLabels() {
@@ -1988,19 +2071,18 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   function drawWaterLabels() {
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = 'italic 11px "Noto Serif SC","Songti SC","SimSun",serif';
     for (const l of LAKE_LABELS) {
       const p = frac(l.c, l.r);
-      ctx.fillStyle = 'rgba(170,228,242,0.62)';
+      ctx.font = `italic ${l.size}px "Noto Serif SC","Songti SC","SimSun",serif`;
+      ctx.fillStyle = 'rgba(182,236,248,0.72)';
       ctx.fillText(l.text, p.x, p.y);
     }
-    ctx.font = 'italic 10.5px "Noto Serif SC","Songti SC","SimSun",serif';
-    const cj = frac(8.25, 4.72);
-    ctx.fillStyle = 'rgba(160,224,240,0.55)';
-    ctx.fillText('长  江', cj.x, cj.y);
-    const han = frac(2.62, 2.95); ctx.fillText('汉 水', han.x, han.y);
-    const xiang = frac(2.12, 8.0); ctx.fillText('湘 江', xiang.x - 4, xiang.y - 2);
-    const gan = frac(8.32, 8.0); ctx.fillText('赣 江', gan.x + 4, gan.y - 2);
+    for (const l of RIVER_LABELS) {
+      const p = frac(l.c, l.r);
+      ctx.font = `italic ${l.size}px "Noto Serif SC","Songti SC","SimSun",serif`;
+      ctx.fillStyle = 'rgba(192,240,250,0.78)';
+      ctx.fillText(l.text, p.x, p.y);
+    }
     ctx.restore();
   }
 
@@ -2127,28 +2209,29 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   }
 
   // ------------------------------------------------------------ 画布事件
+  function waterName(t) {
+    if (t.terrain !== 'R' && t.terrain !== 'T') return '';
+    return (S.RIVER_NAMES && S.RIVER_NAMES[t.river]) || (t.terrain === 'R' ? '长江干流' : '支流河道');
+  }
+
   function showTip(id, cx, cy) {
     const tip = $('#tip');
     if (id < 0 || !G) { tip.style.display = 'none'; return; }
     const t = G.tiles[id];
     const rect = wrap.getBoundingClientRect();
+    let html = '';
     if (!S.isVisible(G, t)) {
-      tip.innerHTML = '<b>云雾未开</b><br><span class="t-sub">此地尚在聚落视野之外。<br>将聚落升格，或走近处「立邑」，方能探明四周。</span>';
-      tip.style.display = 'block';
-      const w0 = tip.offsetWidth, h0 = tip.offsetHeight;
-      let x0 = cx - rect.left + 16, y0 = cy - rect.top + 16;
-      if (x0 + w0 > rect.width - 8) x0 = cx - rect.left - w0 - 14;
-      if (y0 + h0 > rect.height - 8) y0 = cy - rect.top - h0 - 12;
-      tip.style.left = x0 + 'px'; tip.style.top = y0 + 'px';
-      return;
+      html = '<b>云雾未开</b><br><span class="t-sub">此地尚在聚落视野之外。<br>将聚落升格，或走近处「立邑」，方能探明四周。</span>';
+    } else if (t.use === 'river') {
+      const a0 = S.analyzeTile(G, t);
+      html = `<b>${waterName(t)} · 江河水道</b><br><span class="t-sub">${S.REGIONS[t.region].name}　舟楫渔捞 岁入 <b style="font-family:var(--serif)">${f2(a0.y)}</b></span><br><span class="t-risk">水阔流急：不可垦殖、立邑或筑堤，不忧水旱。</span>`;
+    } else {
+      const a = S.analyzeTile(G, t);
+      const rk = riskOf(t);
+      const lake = t.lakeId && S.LAKE_CELLS[t.lakeId] ? ' · ' + S.LAKE_CELLS[t.lakeId].name : '';
+      html = `<b>${S.REGIONS[t.region].name} · ${S.TERRAIN_NAMES[t.terrain]}${lake}</b><br><span class="t-sub">${S.USE_NAMES[t.use]}　岁入 <b style="font-family:var(--serif)">${f2(a.y)}</b></span><br><span class="t-risk">${rk.approx ? '若垦为水田：' : ''}洪 <em>${pct(rk.r.hR)}</em>　涝 <em>${pct(rk.r.hW)}</em>　旱 <em>${pct(rk.r.hD)}</em></span>`;
     }
-    const a = S.analyzeTile(G, t);
-    const rk = riskOf(t);
-    const lake = t.lakeId && S.LAKE_CELLS[t.lakeId] ? ' · ' + S.LAKE_CELLS[t.lakeId].name : '';
-    let head = `${S.REGIONS[t.region].name} · ${S.TERRAIN_NAMES[t.terrain]}${lake}`;
-    let line2 = `${S.USE_NAMES[t.use]}　岁入 <b style="font-family:var(--serif)">${f2(a.y)}</b>`;
-    const risk = `<span class="t-risk">${rk.approx ? '若垦为水田：' : ''}洪 <em>${pct(rk.r.hR)}</em>　涝 <em>${pct(rk.r.hW)}</em>　旱 <em>${pct(rk.r.hD)}</em></span>`;
-    tip.innerHTML = `<b>${head}</b><br><span class="t-sub">${line2}</span><br>${risk}`;
+    tip.innerHTML = html;
     tip.style.display = 'block';
     const w = tip.offsetWidth, h = tip.offsetHeight;
     let x = cx - rect.left + 16, y = cy - rect.top + 16;
@@ -2247,13 +2330,18 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   function buildTileSide(t) {
     const a = S.analyzeTile(G, t);
     const owned = S.isOwned(G, t);
+    const isRiver = t.use === 'river';
     const reg = G.regions[t.region];
     const regDef = S.REGIONS[t.region];
     const known = reg.survey >= 1;
     const lake = t.lakeId && S.LAKE_CELLS[t.lakeId] ? `<i></i>${S.LAKE_CELLS[t.lakeId].name}` : '';
     const rk = riskOf(t);
     const r = rk.r;
-    const riskRows = `
+    const riskRows = isRiver ? `
+      <div class="sec">
+        <div class="sec-h">江 河 水 道</div>
+        <div class="risk-note">水阔流急，不可垦殖、立邑或筑堤；舟楫渔捞自有微利，不忧水旱。江之利与江之患，皆在其滨的河滩地上。</div>
+      </div>` : `
       <div class="sec">
         <div class="sec-h">${rk.approx ? '若 垦 为 水 田 · 三 险' : '岁 入 与 三 险'}</div>
         <div class="risk"><span class="rk">洪</span><div class="bar"><i style="width:${clamp(r.hR * 100, 0, 100)}%;background:#6b9fd8"></i></div><em>${pct(r.hR)}</em></div>
@@ -2262,21 +2350,25 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
         <div class="risk-note">${rk.approx
           ? (t.use === 'wetland'
             ? '湖沼湿地：渔捞莲藕之利，不忧水旱，且为流域蓄洪之所。上面三险为「若垦为水田」之估算。'
-            : '荒芜之地：草木蒙茸。上面三险为「若垦为水田」之估算；可垦为水田、旱地，或留作渔采。')
+            : (t.terrain === 'B'
+              ? '河滩地：新淤沃土，最宜稻作；然地势低、紧邻河道，洪险为诸地形之最，旱损几可忽略。上面三险为「若垦为水田」之估算。'
+              : '荒芜之地：草木蒙茸。上面三险为「若垦为水田」之估算；可垦为水田、旱地，或留作渔采。'))
           : `岁入 = 潜力 ${f2(a.pot)} ×（1 − 常年损减 ${pct(a.h)}）。已计入堤防之护；流域蓄洪 ${a.storage.toFixed(1)}，洪水放大 ×${a.floodAmp.toFixed(2)}。`}</div>
       </div>`;
     const chips = [];
-    chips.push(`<span class="chip">${S.TERRAIN_NAMES[t.terrain]}</span>`);
-    chips.push(owned ? '<span class="chip gold">聚落辖域</span>' : '<span class="chip blue">辖域之外</span>');
+    chips.push(`<span class="chip">${isRiver ? waterName(t) : S.TERRAIN_NAMES[t.terrain]}</span>`);
+    if (!isRiver) chips.push(owned ? '<span class="chip gold">聚落辖域</span>' : '<span class="chip blue">辖域之外</span>');
     if (t.settle > 0) chips.push(`<span class="chip gold">聚落 ${'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2))} 级</span>`);
     if (t.pond) chips.push('<span class="chip blue">陂塘</span>');
     if (t.dike > 0) chips.push(`<span class="chip gold">堤防 ${Math.round(t.dike)}</span>`);
     if (t.breached) chips.push('<span class="chip red">决口待堵</span>');
     if (t.expanded) chips.push('<span class="chip blue">新没入湖</span>');
 
-    const traitHtml = known
-      ? `<b>${S.TRAIT_NAMES[t.trait]}</b>　${S.TRAIT_DESC[t.trait]}`
-      : (reg.survey === 0 ? '未明。此区开展「考古调查」一级后，可辨明隐伏土性。' : '此间无殊异。');
+    const traitHtml = isRiver
+      ? '大江奔流，无土性可辨。'
+      : (known
+        ? `<b>${S.TRAIT_NAMES[t.trait]}</b>　${S.TRAIT_DESC[t.trait]}`
+        : (reg.survey === 0 ? '未明。此区开展「考古调查」一级后，可辨明隐伏土性。' : '此间无殊异。'));
 
     const regBtns = ['maintain', 'survey'].map(id => {
       const A = S.REGION_ACTIONS[id];
@@ -2287,7 +2379,12 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     const regSettled = G.tiles.some(x => x.region === t.region && x.settle > 0);
 
     let actHtml;
-    if (!owned) {
+    if (isRiver) {
+      actHtml = `<div class="sec">
+        <div class="sec-h">行 动</div>
+        <div class="risk-note">江河水道不设垦殖、水利与聚落之策；舟楫渔捞之利已自计入岁入。</div>
+      </div>`;
+    } else if (!owned) {
       actHtml = `<div class="sec">
         <div class="sec-h">立 邑 · 开 拓</div>
         <div class="trait-box" style="border-color:rgba(217,164,65,.5);margin-bottom:8px">此处尚在聚落辖域之外，只可择荒立邑。新邑（一级）四周一格随即可垦，两格之内随即可见。</div>
@@ -2306,12 +2403,12 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     return `
       <div class="tile-head">
         <div>
-          <div class="tile-loc">${regDef.name}${lake}</div>
+          <div class="tile-loc">${regDef.name}${isRiver ? ' · ' + waterName(t) : lake}</div>
           <div class="tile-title">${S.USE_NAMES[t.use]}</div>
         </div>
         <button class="x-btn" data-unselect title="返回流域总览">✕</button>
       </div>
-      <div class="yield-line"><span class="yv">${f2(a.y)}</span><span class="yp">粮 / 岁　潜力 ${f2(a.pot)}</span></div>
+      <div class="yield-line"><span class="yv">${f2(a.y)}</span><span class="yp">${isRiver ? '渔利 / 岁' : `粮 / 岁　潜力 ${f2(a.pot)}`}</span></div>
       <div class="chips">${chips.join('')}</div>
       ${riskRows}
       <div class="sec">
@@ -2346,6 +2443,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
       <div class="sec"><div class="sec-h">五 区 大 势</div>${rows}</div>
       <div class="tips">
         <b>治理要诀</b><br>
+        · 长江干流与汉水、湘江、沅水、赣江、信江、青弋江各占一格：水道不可垦殖，只收舟楫渔捞之利；两岸河滩地最宜稻作，而洪险为诸地形之最。<br>
         · 聚落为根本：一级辖其周围 1 格（可开垦）、视野 2 格；二级辖 2 格、视野 3 格；三级辖 3 格、视野 4 格。辖域之外不可开垦。<br>
         · 欲拓土：在视野内、辖域外的荒地上「立邑建聚落」（3 力），或把旧邑「升格」（2 力）；邑之四周随之而明。<br>
         · 水田喜水亦畏水：近河湖则丰，遇洪涝则损；离水远者须凿陂塘方能保收。<br>
@@ -2448,13 +2546,15 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
         <span class="sw"><i style="background:#8c794c"></i>旱地</span>
         <span class="sw"><i style="background:#4a968c"></i>圩田</span>
         <span class="sw"><i style="background:#5c7150"></i>渔采</span>
+        <span class="sw"><i style="background:#1a4f66"></i>江河水道</span>
         <span class="sw"><i style="background:#17485a"></i>湖沼</span>
+        <span class="sw"><i style="background:#5a5a40"></i>河滩地</span>
         <span class="sw"><i style="background:#2b3731"></i>山野</span>
-      </div><div class="lg-note">金弧为堤（弧长示完固）、蓝点陂塘、金徽聚落；红「!」为决口，橙「危」为堤将溃。</div>`;
+      </div><div class="lg-note">长江干流与六条支流各占一格；两岸<b>河滩地</b>最宜稻作而洪险最高。金弧为堤、蓝点陂塘、金徽聚落；红「!」决口、橙「危」将溃。</div>`;
     } else if (layer === 'flood') {
       const stor = G ? S.storageOf(G) : 0;
       const amp = 1 + S.FLOOD_AMP_K * stor * (G ? G.mods.storageWeight : 1);
-      const tip = (G && stor > 0.01) ? `当前蓄洪损失 <b>${stor.toFixed(1)}</b>，洪水放大 <b>×${amp.toFixed(2)}</b>——围圩愈多，此数愈高。` : '水险 = 洪 + 涝 + 旱 之常年期望损减，已计入堤防；荒地、湿地按「若垦为水田」估算。围圩将抬高全流域洪水。';
+      const tip = (G && stor > 0.01) ? `当前蓄洪损失 <b>${stor.toFixed(1)}</b>，洪水放大 <b>×${amp.toFixed(2)}</b>——围圩愈多，此数愈高。` : '水险 = 洪 + 涝 + 旱 之常年期望损减，已计入堤防；荒地、湿地与河滩按「若垦为水田」估算，江河水道为水色。围圩将抬高全流域洪水。';
       el.innerHTML = `<div class="lg-row"><span>常年损减</span><span class="grad" style="background:linear-gradient(90deg,rgb(28,62,74),rgb(46,92,84),rgb(140,122,58),rgb(196,114,58),rgb(200,76,56),rgb(232,70,44))"></span><span>0 → 100%</span></div>
         <div class="lg-note">${tip}</div>`;
     } else if (layer === 'mod') {
@@ -2619,6 +2719,12 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
         <div class="m-kicker">玩 法 与 机 制</div>
         <h2 class="m-title">泽国长卷</h2>
         <p style="font-size:13px;line-height:1.95;color:#c9c2b0;margin:0 0 4px;">你以「流域治理者」之眼，在一个六边形地片上经营长江中下游以数百年为一幕的岁时：从距今一万年的稻作萌芽，到公元 1500 年的圩田时代，共 30 幕。你不直接驱使农户，而是以有限的<em>治理力</em>引导垦殖、水利、聚落与考古调查；水则以其自身的规律回应你。</p>
+        <h3>山川：河道、河滩与湖泊</h3>
+        <ul>
+          <li>全图 12×17 共 204 格。长江干流与六条支流不再是一条细线，而是<em>各占一格</em>：干流自西向东 21 格（过荆江曲流、武汉、九江、皖江至河口），支流有汉水、湘江、沅水、赣江、信江、青弋江。</li>
+          <li><em>江河水道</em>：不可垦殖、立邑或筑堤；舟楫渔捞自有微利，不忧水旱。</li>
+          <li><em>河滩地</em>：凡紧邻河道的冲积平原 / 低地自动化为河滩。水滨新淤，最宜稻作，旱损几可忽略；但地势低、紧贴河道，<em>洪险为诸地形之最</em>。可围圩、可立邑，亦宜退田还滩。</li>
+        </ul>
         <h3>出生点、聚落与迷雾</h3>
         <ul>
           <li>每卷开局，先民会在五区之中<em>随机择一处水滨立邑</em>（一级聚落）。</li>
@@ -2691,6 +2797,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
 
   // ------------------------------------------------------------ 开始界面
   function showStart() {
+    document.body.classList.add('starting');
     G = null; sel = -1; hover = -1; fx = []; lastRatio = null; lastFinal = null; chosenOrigin = null;
     const sv = loadSave();
     const cards = S.ORIGINS.map(o => `
@@ -2713,7 +2820,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
           <button class="big" id="btnStart" disabled>落笔开卷</button>
         </div>
         ${sv ? `<div class="continue-row"><button class="btn-continue" id="btnContinue">继续上卷 · 第 ${Math.min(sv.st.turn + 1, S.TURNS.length)} 幕 · 人口 ${sv.st.pop.toFixed(0)} 万（${sv.st.origin.name}）</button></div>` : ''}
-        <div class="start-note">核心机制：水文约束（洪 · 涝 · 旱） × 人类改造（田 · 堤 · 塘 · 圩） × 跨期反馈（蓄洪减少、堤防失修、聚落兴废）<br>每卷出生点随机 · 聚落辖域之内方可开垦 · 唯有聚落视野能揭开迷雾</div>
+        <div class="start-note">核心机制：水文约束（洪 · 涝 · 旱） × 人类改造（田 · 堤 · 塘 · 圩） × 跨期反馈（蓄洪减少、堤防失修、聚落兴废）<br>每卷出生点随机 · 聚落辖域之内方可开垦 · 唯有聚落视野能揭开迷雾<br>长江干流与六条支流各占一格 · 两岸河滩沃土而多洪</div>
       </div>`;
     $('#start').classList.remove('hide');
     document.querySelectorAll('.origin').forEach(el => {
@@ -2739,6 +2846,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   }
 
   function resumeGame(sv) {
+    document.body.classList.remove('starting');
     undoStack = [];
     G = sv.st; sel = (sv.sel != null && G.tiles[sv.sel]) ? sv.sel : -1; hover = -1;
     lastRatio = (sv.lastRatio === undefined ? null : sv.lastRatio); lastFinal = null; fx = []; layer = 'terrain';
@@ -2750,6 +2858,7 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
   }
 
   function beginGame(originId) {
+    document.body.classList.remove('starting');
     $('#start').classList.add('hide');
     clearSave();
     undoStack = [];
@@ -2813,25 +2922,28 @@ button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-
     if (!geo) return;
     const tmp = S.createGame('rice', 20261228);
     const { dpr, sc, ox, oy } = geo;
-    // 让地图铺满整个窗口的左上区域
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cvs.width, cvs.height);
     ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * ox, dpr * oy);
     ctx.globalAlpha = 0.9;
     for (const t of tmp.tiles) {
-      let col = t.use === 'wetland' || t.terrain === 'W' ? '#103746' : WILD_COL[t.terrain];
+      const water = t.terrain === 'R' || t.terrain === 'T';
+      let col;
+      if (water) col = WATER_COL[t.terrain];
+      else if (t.use === 'wetland' || t.terrain === 'W') col = '#103746';
+      else col = WILD_COL[t.terrain] || '#2b3731';
       ctx.fillStyle = col;
       hexPath(t.x, t.y, S.SIZE - 1); ctx.fill();
       ctx.strokeStyle = 'rgba(4,10,8,0.35)'; ctx.lineWidth = 1; ctx.stroke();
     }
-    const pts = S.RIVER_PATH.map(([r, c]) => ({ x: rcTileFor(tmp, r, c).x, y: rcTileFor(tmp, r, c).y }));
-    ctx.lineCap = 'round';
-    for (const [w, c] of [[16, 'rgba(70,175,205,0.08)'], [8, 'rgba(76,185,214,0.20)'], [3.4, '#4ba9bf']]) {
-      smoothPath(pts); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke();
+    // 江面连成一体
+    for (const t of tmp.tiles) {
+      if (t.terrain !== 'R' && t.terrain !== 'T') continue;
+      ctx.fillStyle = shade(WATER_COL[t.terrain], 0.96);
+      hexPath(t.x, t.y, S.SIZE - 1 + (t.terrain === 'R' ? 2 : 1.2)); ctx.fill();
     }
     ctx.globalAlpha = 1;
   }
-  function rcTileFor(g, r, c) { return g.tiles[r * S.COLS + c]; }
 
   bind();
   showStart();
