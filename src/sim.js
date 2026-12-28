@@ -571,6 +571,15 @@
     // 聚落之治力只计前 10 级（+3.5 封顶）：疆域既广，朝廷精力有限，新增小邑不再增益；调查另计各级 +0.2。
     return Math.floor(era.base + (state.mods.gpBonus || 0) + 0.35 * Math.min(10, settleSum(state)) + 0.2 * surveySum(state) + 0.4);
   }
+  // 本幕预计余粮：按当前辖域内所有地片的期望岁入（analyzeTile）与口粮之需，不计未发生的天时与事件
+  function projectedFood(state) {
+    const owned = ownedIds(state);
+    let supply = 0;
+    for (const t of state.tiles) if (owned.has(t.id)) supply += analyzeTile(state, t).y;
+    const need = state.pop * POP_NEED;
+    return { supply: supply, need: need, ratio: need > 0 ? supply / need : 0 };
+  }
+
   function regionStats(state) {
     const out = REGIONS.map(r => ({ id: r.id, name: r.name, short: r.short, tiles: 0, owned: 0, farmed: 0, yield: 0, pop: 0, dikes: 0, dikeCond: 0, survey: state.regions[r.id].survey, settled: false }));
     for (const s of state.tiles) if (s.settle > 0) out[s.region].settled = true;
@@ -1212,7 +1221,7 @@
     createGame, analyzeTile, simulateTile, previewAct, canAct, act, canRegionAct, regionAct, serialize, deserialize, FLOOD_AMP_K,
     hexDistRC, nearestSettle, isOwned, isVisible, ownedIds, neighborTiles, radiusOf, SETTLE_RADIUS, SIGHT_EXTRA,
     endTurn, finalScore, applyEvent, eventForTurn,
-    gpMaxOf, costOf, surveySum, settleSum, regionStats, storageOf, tileLabel, wetlandCount,
+    gpMaxOf, costOf, surveySum, settleSum, regionStats, storageOf, tileLabel, wetlandCount, projectedFood,
     droughtPressOn, userDroughtTol, floodExpo, RIVER_WEIGHT, storageLoss,
     turnLabel, yearLine, bigYear, climate, eraOf, adOf, originById
   };

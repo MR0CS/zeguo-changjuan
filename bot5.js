@@ -34,6 +34,25 @@ const path = require('path');
     const p = window.__ZEGUO__.screenOf(tileId);
     return { x: p.x, y: p.y };
   }, tileId);
+  // 若目标地片被图例/缩略图/缩放钮等浮层遮住，先拖动平移把它挪到视野中部再点
+  const clickTile = async (tileId) => {
+    let pos = await posOf(tileId);
+    for (let k = 0; k < 4; k++) {
+      const free = await page.evaluate(({ x, y }) => { const el = document.elementFromPoint(x, y); return !!(el && el.id === 'map'); }, pos);
+      if (free) break;
+      const d = await page.evaluate(({ x, y }) => {
+        const r = document.querySelector('#map').getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        let dx = cx - x, dy = cy - y; const L = Math.hypot(dx, dy) || 1; const mx = Math.min(300, r.width / 3, r.height / 3);
+        dx = dx / L * mx; dy = dy / L * mx;
+        return { sx: cx, sy: cy, ex: cx + dx, ey: cy + dy };
+      }, pos);
+      await page.mouse.move(d.sx, d.sy); await page.mouse.down(); await page.mouse.move(d.ex, d.ey, { steps: 8 }); await page.mouse.up();
+      await page.waitForTimeout(150);
+      pos = await page.evaluate((id) => window.__ZEGUO__.screenOf(id), tileId);
+    }
+    return pos;
+  };
   const deselect = async () => { const x = page.locator('#side .x-btn'); if (await x.count()) { await x.click(); await page.waitForTimeout(50); } };
 
   async function doPick(pk) {
@@ -43,7 +62,7 @@ const path = require('path');
       if (!(await b.count())) return false;
       await b.first().click(); await page.waitForTimeout(80); return true;
     }
-    const p = await posOf(pk.tile);
+    const p = await clickTile(pk.tile);
     await page.mouse.click(p.x, p.y); await page.waitForTimeout(70);
     const b = page.locator(`#side button.act[data-act="${pk.id}"]:not([disabled])`);
     if (!(await b.count())) return false;
@@ -51,6 +70,7 @@ const path = require('path');
   }
   async function settleModals() {
     for (let i = 0; i < 8; i++) {
+      if (await page.locator('#endConfirmGo').count()) { await page.click('#endConfirmGo'); await page.waitForTimeout(220); continue; }
       if (await page.locator('#repNext').count()) { await page.click('#repNext'); await page.waitForTimeout(180); continue; }
       if (await page.locator('.modal.event .opt').count()) {
         const opts = page.locator('.modal.event .opt'); const n = await opts.count();

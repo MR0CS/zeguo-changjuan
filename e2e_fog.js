@@ -155,6 +155,7 @@ const path = require('path');
   console.log('after survey:', (await st()).survey);
   // 6) 结算一幕并刷新续卷
   await page.click('#btnEnd'); await page.waitForTimeout(350);
+  if (await page.locator('#endConfirmGo').count()) { await page.click('#endConfirmGo'); await page.waitForTimeout(350); }
   for (let i = 0; i < 4; i++) {
     if (await page.locator('#repNext').count()) { await page.click('#repNext'); await page.waitForTimeout(220); continue; }
     if (await page.locator('.modal.event .opt').count()) { await page.locator('.modal.event .opt').first().click(); await page.waitForTimeout(220); continue; }

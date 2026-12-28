@@ -30,6 +30,7 @@
   let lastFinal = null;
   let lastReport = null;
   let undoStack = [];
+  let lastTurnSnap = null;   // 上一幕结算前的快照（可回退上幕）
 
   // ------------------------------------------------------------ 本地存档（续卷）
   const SAVE_KEY = 'zeguo.changjuan.save.v3';
@@ -316,6 +317,7 @@
     const visSet = new Set();
     for (const t of G.tiles) if (S.isVisible(G, t)) visSet.add(t.id);
     drawFog(visSet);
+    drawTerritoryBorders();
     drawRegionLabels();
 
     // 7. 选中 / 悬停
@@ -437,6 +439,33 @@
         if (!border) continue;
         const a = hexCorner(t, d.e[0], S.SIZE - 1.2), b = hexCorner(t, d.e[1], S.SIZE - 1.2);
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 聚落辖域边界：沿「辖域内 vs 辖域外」的边描金线，令领地一目了然
+  function drawTerritoryBorders() {
+    if (!G) return;
+    const own = S.ownedIds(G);
+    const R2 = S.SIZE - 1.4;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const t of G.tiles) {
+      if (!own.has(t.id)) continue;
+      const odd = t.r & 1;
+      for (const d of DIRS) {
+        const nr = t.r + (odd ? d.do[0] : d.de[0]);
+        const nc = t.c + (odd ? d.do[1] : d.de[1]);
+        let edge = false;
+        if (nr < 0 || nc < 0 || nr >= S.ROWS || nc >= S.COLS) edge = true;
+        else { const n = rcTile(nr, nc); if (!own.has(n.id)) edge = true; }
+        if (!edge) continue;
+        const a = hexCorner(t, d.e[0], R2), b = hexCorner(t, d.e[1], R2);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = 'rgba(5,11,9,0.68)'; ctx.lineWidth = 4.8; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = 'rgba(244,206,120,0.86)'; ctx.lineWidth = 2.2; ctx.stroke();
       }
     }
     ctx.restore();
@@ -899,23 +928,24 @@
         '<p>只计聚落辖域之内的生民。终卷「生民」以此为准：<b>850 万为满分</b>，占综合 40%。</p>';
     }
     if (kind === 'food') {
-      if (lastRatio === null) {
-        return '<h4>余粮<em>—</em></h4>' +
-          '<p>余粮率 = 本幕岁入 ÷ 全域口粮之需。</p>' +
-          '<p>点「演进 · 下一时代」结算后，这里会显示上一幕的余粮率：<b class="t-ok">≥102% 绿</b>、92–102% 黄、<b class="t-bad">&lt;92% 红</b>。</p>' +
-          '<p>余粮率连着人口增减；其历年均值占终卷「永续」的四成半，而永续占综合三成。</p>';
+      const pf = S.projectedFood(G);
+      const pr = pf.ratio;
+      const pCls = pr >= 1.02 ? 't-ok' : pr >= 0.92 ? 't-warn' : 't-bad';
+      let html = '<h4>余粮<em><span class="' + pCls + '">预计 ' + Math.round(pr * 100) + '%</span></em></h4>';
+      html += '<p><b>本幕预计</b>：辖域岁入 <b>' + pf.supply.toFixed(1) + '</b> ÷ 口粮之需 <b>' + pf.need.toFixed(1) + '</b> = 余粮率 <b class="' + pCls + '">' + Math.round(pr * 100) + '%</b>。按当前田亩的期望岁入计，未计下笔行动与天时。</p>';
+      if (pr < 0.97) html += '<p class="t-bad">按当前田亩，入不敷出约 <b>' + Math.max(0, pf.need - pf.supply).toFixed(1) + '</b> 粮；结算时将现缺口与饥馑减员——可垦田、凿塘，或暂缓还湖、围圩，先补口粮。</p>';
+      else html += '<p>' + (pr >= 1.02 ? '仓有余粮，人口将随之增长。' : '勉强自给，余粮无多，遇灾则危。') + '</p>';
+      if (lastRatio !== null) {
+        const cls = lastRatio >= 1.02 ? 't-ok' : lastRatio >= 0.92 ? 't-warn' : 't-bad';
+        const rep0 = lastReport || (G && G.lastReport) || null;
+        if (rep0 && rep0.supply != null && rep0.need != null) {
+          html += '<p><b>上一幕实收</b>：岁入 <b>' + Number(rep0.supply).toFixed(1) + '</b> ÷ 口粮之需 <b>' + Number(rep0.need).toFixed(1) + '</b> = <b class="' + cls + '">' + Math.round(lastRatio * 100) + '%</b>（已计当幕丰歉、灾伤与蝗蝻）。</p>';
+        } else {
+          html += '<p><b>上一幕实收</b>：<b class="' + cls + '">' + Math.round(lastRatio * 100) + '%</b>。</p>';
+        }
       }
-      const cls = lastRatio >= 1.02 ? 't-ok' : lastRatio >= 0.92 ? 't-warn' : 't-bad';
-      const rep = lastReport || (G && G.lastReport) || null;
-      let detail = '';
-      if (rep && rep.supply != null && rep.need != null) {
-        detail = '<p>上一幕：岁入 <b>' + Number(rep.supply).toFixed(1) + '</b> ÷ 口粮之需 <b>' + Number(rep.need).toFixed(1) + '</b> = 余粮率 <b class="' + cls + '">' + Math.round(lastRatio * 100) + '%</b>。</p>';
-      } else {
-        detail = '<p>上一幕余粮率 <b class="' + cls + '">' + Math.round(lastRatio * 100) + '%</b>。</p>';
-      }
-      return '<h4>余粮<em><span class="' + cls + '">' + Math.round(lastRatio * 100) + '%</span></em></h4>' + detail +
-        '<p>≥100%：仓有余粮，人口增长；不足 100%：出现缺口，差额化为饥荒减员。</p>' +
-        '<p>岁入 = 辖域之内各田岁入（水田 · 旱地 · 圩田 · 渔采 · 河湖渔利）之和；洪水、干旱、蝗灾在结算时已折损当幕收成。历年余粮率均值计入「永续」。</p>';
+      html += '<p>余粮率 <b>≥100%</b> 人口增长（≥102% 绿、92–102% 黄）；不足 100% 则现缺口，化为饥荒减员（&lt;92% 红）。历年余粮率均值占终卷「永续」的四成半。</p>';
+      return html;
     }
     if (kind === 'gp') {
       const ti = Math.min(G.turn, S.TURNS.length - 1);
@@ -1015,11 +1045,14 @@
     }
     $('#hudPop').innerHTML = `${G.pop.toFixed(1)}<small>万</small>`;
     const foodEl = $('#hudFood');
-    if (lastRatio === null) { foodEl.textContent = '—'; foodEl.className = ''; }
-    else {
+    const pfHud = S.projectedFood(G);
+    if (G.ended && lastRatio !== null) {
       foodEl.innerHTML = `${Math.round(lastRatio * 100)}<small>%</small>`;
       foodEl.className = lastRatio >= 1.02 ? 'ok' : lastRatio >= 0.92 ? 'warn' : 'bad';
-    }
+    } else if (pfHud.need > 0) {
+      foodEl.innerHTML = `<em class="fore-tag" title="预计余粮率：按当前辖域田亩的期望岁入计">预</em>${Math.round(pfHud.ratio * 100)}<small>%</small>`;
+      foodEl.className = pfHud.ratio >= 1.02 ? 'ok' : pfHud.ratio >= 0.92 ? 'warn' : 'bad';
+    } else { foodEl.textContent = '—'; foodEl.className = ''; }
     const canSurvey = G.regions.some(r => r.survey < 2 && G.tiles.some(t => t.region === r.id && t.settle > 0));
     $('#hudGp').innerHTML = `${G.gp}<small>/${G.gpMax}</small>` + ((G.gp === 1 && canSurvey && !G.ended) ? '<em class="gp-hint">可调查</em>' : '');
     $('#hudSurvey').innerHTML = `${S.surveySum(G)}<small>/10</small>`;
@@ -1029,11 +1062,16 @@
     $('#tickText').textContent = last ? last.text : '—';
     const warnEl = $('#warn');
     if (warnEl) {
+      const chips = [];
       const danger = G.tiles.filter(t => t.use === 'polder' && (t.breached || t.dike < 22));
       if (!G.ended && danger.length) {
         const broken = danger.filter(t => t.breached).length;
-        warnEl.innerHTML = `<button class="warn-btn" id="warnBtn" title="点击定位到最危急的圩堤">⚠ ${danger.length} 处圩堤告急${broken ? `（${broken} 处决口）` : ''}</button>`;
-      } else warnEl.innerHTML = '';
+        chips.push(`<button class="warn-btn" id="warnBtn" title="点击定位到最危急的圩堤">⚠ ${danger.length} 处圩堤告急${broken ? `（${broken} 处决口）` : ''}</button>`);
+      }
+      if (!G.ended && pfHud.need > 0 && pfHud.ratio < 0.97) {
+        chips.push(`<span class="warn-chip" title="按当前辖域田亩的期望岁入计，本幕入不敷出；结算时将现缺口与饥荒减员。可垦田、凿塘，或暂缓围圩、还湖。">⚠ 预计余粮 ${Math.round(pfHud.ratio * 100)}% · 恐闹饥荒</span>`);
+      }
+      warnEl.innerHTML = chips.join('');
     }
     // 顶栏提示若正展开，随数据刷新
     if (hudTipKind && hudTipEl) {
@@ -1069,6 +1107,13 @@
     let s = '<span class="pips">';
     for (let i = 0; i < max; i++) s += `<i class="${i < lv ? 'on' : ''}"></i>`;
     return s + '</span>';
+  }
+
+  function regActBtn(regId, id) {
+    const A = S.REGION_ACTIONS[id];
+    const c = S.canRegionAct(G, regId, id);
+    const tip = `${A.desc}${c.ok ? '' : '\n不可行：' + c.reason}`;
+    return `<button class="regbtn" data-regact="${id}" data-reg="${regId}" ${c.ok ? '' : 'disabled'} title="${tip}"><b>${A.label} · ${A.cost} 力</b>${c.ok ? '' : `<small>${c.reason}</small>`}</button>`;
   }
 
   function buildTileSide(t) {
@@ -1114,11 +1159,7 @@
         ? `<b>${S.TRAIT_NAMES[t.trait]}</b>　${S.TRAIT_DESC[t.trait]}`
         : (reg.survey === 0 ? '未明。此区开展「考古调查」一级后，可辨明隐伏土性。' : '此间无殊异。'));
 
-    const regBtns = ['maintain', 'survey'].map(id => {
-      const A = S.REGION_ACTIONS[id];
-      const c = S.canRegionAct(G, t.region, id);
-      return `<button data-regact="${id}" data-reg="${t.region}" ${c.ok ? '' : 'disabled'} title="${A.desc}${c.ok ? '' : '\n不可行：' + c.reason}">${A.label} · ${A.cost} 力</button>`;
-    }).join('');
+    const regBtns = ['maintain', 'survey'].map(id => regActBtn(t.region, id)).join('');
     const regOwned = G.tiles.filter(x => x.region === t.region && S.isOwned(G, x)).length;
     const regSettled = G.tiles.some(x => x.region === t.region && x.settle > 0);
 
@@ -1135,9 +1176,8 @@
         <div class="act-grid">${actBtn(t, 'found')}</div>
       </div>`;
     } else {
-      const ids = ['paddy', 'dry', 'forage', 'pond', 'polder', 'dike'];
-      if (t.settle > 0) ids.unshift('settle');
-      ids.push('restore');
+      const ids = ['paddy', 'dry', 'forage', 'pond', 'polder', 'dike', 'restore'];
+      if (t.settle > 0) ids.push('settle');
       actHtml = `<div class="sec">
         <div class="sec-h">行 动 · 耗 治 理 力</div>
         <div class="act-grid">${ids.map(id => actBtn(t, id)).join('')}</div>
@@ -1170,11 +1210,7 @@
     const stats = S.regionStats(G);
     const rows = stats.map(s => {
       const r = G.regions[s.id];
-      const btns = ['maintain', 'survey'].map(id => {
-        const A = S.REGION_ACTIONS[id];
-        const c = S.canRegionAct(G, s.id, id);
-        return `<button data-regact="${id}" data-reg="${s.id}" ${c.ok ? '' : 'disabled'} title="${A.desc}${c.ok ? '' : '\n不可行：' + c.reason}">${A.label}</button>`;
-      }).join('');
+      const btns = ['maintain', 'survey'].map(id => regActBtn(s.id, id)).join('');
       return `<div class="reg-row">
         <div class="reg-row-top"><b>${S.REGIONS[s.id].name}</b><span class="lvl">调查 ${pipsHtml(r.survey, 2)}</span></div>
         <div class="reg-row-meta">${s.settled ? `辖域 ${s.owned} 格 · 田 ${s.farmed} 处 · 岁入 ${s.yield.toFixed(1)} · 人口约 ${s.pop.toFixed(0)} 万 · ${s.dikes ? '堤均 ' + Math.round(s.dikeCond) : '尚无堤堰'}` : '未详 · 此区尚无聚落。入其境立邑，方能探明。'}</div>
@@ -1200,15 +1236,19 @@
       </div>`;
   }
 
+  let sideShownSel = -2;
   function renderSide() {
     const side = $('#side');
-    if (!G) { side.innerHTML = ''; return; }
-    const st = side.scrollTop;
-    const undoHtml = (undoStack.length && !G.ended)
-      ? `<div class="undo-bar"><button data-undo title="撤销上一笔行动（Ctrl+Z）">↶ 撤销上一步</button><span>${undoStack[undoStack.length - 1].label}</span></div>`
-      : '';
+    if (!G) { side.innerHTML = ''; sideShownSel = -2; return; }
+    // 同一地片（如刚做完一次行动）保留滚动位置；换选另一地片则回到面板顶部，免得抬头不见其名
+    const keepScroll = sideShownSel === sel ? side.scrollTop : 0;
+    const undoParts = [];
+    if (undoStack.length) undoParts.push(`<button data-undo title="撤销上一笔行动（Ctrl+Z）">↶ 撤销上一步</button><span>${undoStack[undoStack.length - 1].label}</span>`);
+    if (lastTurnSnap && !G.ended) undoParts.push('<button data-turnundo title="回到上一幕结算之前，重新安排上一幕">↶ 回退上幕</button>');
+    const undoHtml = (!G.ended && undoParts.length) ? `<div class="undo-bar">${undoParts.join('')}</div>` : '';
     side.innerHTML = undoHtml + ((sel < 0 || !G.tiles[sel]) ? buildOverviewSide() : buildTileSide(G.tiles[sel]));
-    side.scrollTop = st;
+    side.scrollTop = keepScroll;
+    sideShownSel = sel;
   }
 
   function renderAll() {
@@ -1240,6 +1280,7 @@
     snapshotUndo(`「${S.ACTIONS[id].label}」· ${S.tileLabel(tile)}`);
     const res = S.act(G, tile, id);
     if (!res.ok) { undoStack.pop(); toast(res.msg, true); return; }
+    lastTurnSnap = null;
     toast(res.msg);
     renderAll();
   }
@@ -1248,6 +1289,7 @@
     snapshotUndo(`「${S.REGION_ACTIONS[id].label}」· ${S.REGIONS[reg].name}`);
     const res = S.regionAct(G, reg, id);
     if (!res.ok) { undoStack.pop(); toast(res.msg, true); return; }
+    lastTurnSnap = null;
     toast(res.msg);
     renderAll();
   }
@@ -1260,11 +1302,28 @@
     toast(`已撤销：${snap.label}`);
     renderAll();
   }
+  // 回退上幕：回到上一次结算之前（连随机数状态一并复原；仅在本幕尚未行动前可用）
+  function doTurnUndo() {
+    if (!G || !lastTurnSnap) return;
+    const snap = lastTurnSnap;
+    const st = S.deserialize(snap.state);
+    if (!st) { toast('回退失败', true); return; }
+    lastTurnSnap = null; lastReport = null; lastFinal = null;
+    G = st;
+    sel = (snap.sel != null && G.tiles[snap.sel]) ? snap.sel : -1;
+    lastRatio = (snap.lastRatio === undefined ? null : snap.lastRatio);
+    undoStack = (snap.undoStack || []).slice();
+    hover = -1; fx = [];
+    if (modalOpen) { modalOpen = false; $('#modalRoot').classList.remove('show'); $('#modalRoot').innerHTML = ''; }
+    renderAll();
+    toast(`已回退至第 ${Math.min(G.turn + 1, S.TURNS.length)} 幕`);
+  }
 
   $('#side').addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.undo !== undefined) { doUndo(); return; }
+    if (b.dataset.turnundo !== undefined) { doTurnUndo(); return; }
     if (b.dataset.act) { doAct(b.dataset.act); return; }
     if (b.dataset.regact) { doRegAct(+b.dataset.reg, b.dataset.regact); return; }
     if (b.dataset.unselect !== undefined) { sel = -1; renderAll(); }
@@ -1298,7 +1357,7 @@
         <span class="sw"><i style="background:#17485a"></i>湖沼</span>
         <span class="sw"><i style="background:#5a5a40"></i>河滩地</span>
         <span class="sw"><i style="background:#2b3731"></i>山野</span>
-      </div><div class="lg-note">长江干流与十条支流各占一格；两岸<b>河滩地</b>最宜稻作而洪险最高。金弧为堤、蓝点陂塘、金徽聚落；红「!」决口、橙「危」将溃。</div>`;
+      </div><div class="lg-note">长江干流与十条支流各占一格；两岸<b>河滩地</b>最宜稻作而洪险最高。金弧为堤、蓝点陂塘、金徽聚落；红「!」决口、橙「危」将溃；<b>金线以内为聚落辖域</b>。</div>`;
     } else if (layer === 'flood') {
       const stor = G ? S.storageOf(G) : 0;
       const amp = 1 + S.FLOOD_AMP_K * stor * (G ? G.mods.storageWeight : 1);
@@ -1356,7 +1415,7 @@
         </div>
         <ul class="m-events">${evHtml}${noteHtml}${notes.length === 0 && rep.events.length === 0 ? '<li class="note">四境无事，田庐如故。</li>' : ''}</ul>
         ${eraHtml}
-        <div class="m-actions"><button class="btn-main" id="repNext">${rep.ended ? '合卷 · 观终章' : '进入下一时代 →'}</button></div>
+        <div class="m-actions">${lastTurnSnap ? '<button class="btn-ghost2" id="repUndo" title="撤回这次结算，回到上一幕重新安排">↶ 回退此幕</button>' : ''}<button class="btn-main" id="repNext">${rep.ended ? '合卷 · 观终章' : '进入下一时代 →'}</button></div>
       </div>`);
     $('#repNext').addEventListener('click', () => {
       closeModal();
@@ -1364,9 +1423,12 @@
       else if (rep.event) { showEvent(S.eventForTurn(G.turn)); }
       else { renderAll(); }
     });
+    const repUndoBtn = $('#repUndo');
+    if (repUndoBtn) repUndoBtn.addEventListener('click', doTurnUndo);
   }
 
   function showEvent(ev) {
+    lastTurnSnap = null;
     const opts = ev.options.map((o, i) => `<button class="opt" data-opt="${i}"><b>${o.label}</b><span>${o.effect}</span></button>`).join('');
     openModal(`
       <div class="modal event">
@@ -1429,12 +1491,15 @@
         </div>
         <div class="end-stats">圩垸 ${f.metrics.poldersBuilt} 座 · 决口 ${f.metrics.breaches} 次 · 还湖 ${f.metrics.restored} 处 · 灾伤人口 ${f.metrics.popLost.toFixed(0)} 万 · 饥岁 ${f.metrics.famines} 次 · 综合 ${f.overall} 分</div>
         <div class="end-actions">
+          ${lastTurnSnap ? '<button class="btn-ghost2" id="btnEndUndo" title="回到最后一幕结算之前，再看看">↶ 回退最后一幕</button>' : ''}
           <button class="btn-ghost2" id="btnExport">导出《流域志》</button>
           <button class="btn-main" id="btnAgain">再启一卷</button>
         </div>
       </div>`);
     $('#btnAgain').addEventListener('click', () => { closeModal(); showStart(); });
     $('#btnExport').addEventListener('click', exportChronicle);
+    const eu = $('#btnEndUndo');
+    if (eu) eu.addEventListener('click', doTurnUndo);
   }
 
   function exportChronicle() {
@@ -1488,6 +1553,8 @@
           <li>点选已探明的地片 → 在右侧查看<em>岁入</em>与<em>洪 / 涝 / 旱</em>三险，消耗<em>治理力</em>行事；点错了可按 <span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 或侧栏「↶ 撤销上一步」回退（每幕内有效）；</li>
           <li>点击底部「演进 · 下一时代」（或按 <span class="kbd">Enter</span>），结算岁入、户口、天时与灾伤，进入下一幕；</li>
           <li>每逢关键年代，会有史事请你在两条道路间抉择。</li>
+          <li><em>预计余粮</em>：顶栏「余粮」显示的是本幕<em>预计</em>余粮率（数字前标「预」），由当前辖域田亩的期望岁入算出；结算后以实收为准。低于 97% 时底栏会预警「恐闹饥荒」。</li>
+          <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；点底栏「史录」可查全卷编年；顶栏「城邑」列出诸邑并可直接跳转。</li>
         </ul>
         <h3>数值怎么读</h3>
         <ul>
@@ -1512,12 +1579,85 @@
     $('#helpClose').addEventListener('click', closeModal);
   }
 
+  // ------------------------------------------------------------ 史录 · 编年
+  function showChronicle() {
+    if (!G) return;
+    const logs = G.log || [];
+    const clsOf = k => k === 'bad' ? 'bad' : k === 'good' ? 'good' : k === 'event' ? 'event' : k === 'era' ? 'era' : k === 'act' ? 'act' : 'info';
+    const rows = logs.map(l => `<div class="chron-row ${clsOf(l.kind)}"><span class="chron-x">${l.text}</span></div>`).join('');
+    openModal(`
+      <div class="modal chronicle">
+        <div class="m-kicker">史 录 · 编 年</div>
+        <h2 class="m-title">全卷编年</h2>
+        <div class="chron-sub">共 ${logs.length} 条 · 最新在下 · 欲导出全文可至终卷《流域志》</div>
+        <div class="chron-scroll" id="chronScroll">${rows || '<div class="note">尚无记事。</div>'}</div>
+        <div class="m-actions"><button class="btn-ghost2" id="chronicleClose">关闭</button></div>
+      </div>`);
+    const sc = $('#chronScroll'); if (sc) sc.scrollTop = sc.scrollHeight;
+    $('#chronicleClose').addEventListener('click', closeModal);
+  }
+
+  // ------------------------------------------------------------ 城邑名录
+  function showTowns() {
+    if (!G) return;
+    const towns = G.tiles.filter(t => t.settle > 0).sort((a, b) => (b.settle - a.settle) || (a.id - b.id));
+    const own = S.ownedIds(G);
+    const rows = towns.map(t => {
+      const a = S.analyzeTile(G, t);
+      const r = G.regions[t.region];
+      const served = G.tiles.filter(x => { if (!own.has(x.id)) return false; const n = S.nearestSettle(G, x); return n && n.s.id === t.id; }).length;
+      const lv = 'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2));
+      const dike = t.breached ? ' · <i class="tr-bad">决口待堵</i>' : (t.dike > 0 ? ` · 堤 ${Math.round(t.dike)}` : '');
+      return `<button class="town-row" data-town="${t.id}" title="点击前往此处">
+        <span class="town-nm"><b>${S.REGIONS[t.region].short}·${S.TERRAIN_NAMES[t.terrain]} <i style="font-style:normal;color:var(--gold2)">${lv} 级</i></b><em>${t.settle >= 3 ? '城邑' : t.settle === 2 ? '镇邑' : '村落'}${dike}</em></span>
+        <span class="town-meta">岁入 ${f2(a.y)} · 辖域 ${served} 格 · 调查 ${pipsHtml(r.survey, 2)}</span>
+      </button>`;
+    }).join('');
+    openModal(`
+      <div class="modal towns">
+        <div class="m-kicker">城 邑 名 录</div>
+        <h2 class="m-title">邑落 ${towns.length} 处</h2>
+        <div class="town-list">${rows || '<div class="note">尚无聚落。</div>'}</div>
+        <div class="m-actions"><button class="btn-ghost2" id="townsClose">关闭</button></div>
+      </div>`);
+    $('#townsClose').addEventListener('click', closeModal);
+    document.querySelectorAll('.modal.towns .town-row').forEach(b => b.addEventListener('click', () => {
+      const id = +b.dataset.town;
+      closeModal();
+      if (!G.tiles[id]) return;
+      sel = id; ensureVisible(G.tiles[id]); renderAll();
+      toast(`已至 ${S.tileLabel(G.tiles[id])}（${'ⅠⅡⅢ'.charAt(clamp(G.tiles[id].settle - 1, 0, 2))} 级聚落）`);
+    }));
+  }
+
   // ------------------------------------------------------------ 回合推进
+  function showEndConfirm() {
+    const pf = S.projectedFood(G);
+    const rPct = Math.round(pf.ratio * 100);
+    const rCls = pf.ratio >= 1.02 ? 't-ok' : pf.ratio >= 0.92 ? 't-warn' : 't-bad';
+    openModal(`
+      <div class="modal confirm">
+        <div class="m-kicker">尚 有 余 力</div>
+        <h2 class="m-title">这就演进到下一幕？</h2>
+        <p class="m-body">本幕还有 <b>${G.gp}</b> 点治理力未用——${G.gp <= 1 ? '若本区尚有未查之邑，余 1 力正好做一次考古调查；' : '垦田、凿塘、筑堤、围圩、升格、立邑或调查，皆须耗力；'}未用之数不累积到下一幕。</p>
+        <p class="m-body">本幕预计余粮率 <b class="${rCls}">${rPct}%</b>（辖域岁入 ${pf.supply.toFixed(1)} ÷ 口粮之需 ${pf.need.toFixed(1)}）。</p>
+        <div class="m-actions"><button class="btn-ghost2" id="endCancel">再想想</button><button class="btn-main" id="endConfirmGo">仍要演进 →</button></div>
+      </div>`);
+    $('#endCancel').addEventListener('click', closeModal);
+    $('#endConfirmGo').addEventListener('click', () => { closeModal(); doEndTurn(); });
+  }
   function endTurn() {
     if (!G || G.ended || modalOpen) return;
+    if (G.gp > 0) { showEndConfirm(); return; }
+    doEndTurn();
+  }
+  function doEndTurn() {
+    if (!G || G.ended || modalOpen) return;
+    const snap = { state: S.serialize(G), sel, lastRatio, undoStack: undoStack.slice() };
     undoStack = [];
     const rep = S.endTurn(G);
     if (!rep) return;
+    lastTurnSnap = snap;
     lastRatio = rep.ratio;
     G.lastReport = rep;
     // 灾情闪烁
@@ -1549,7 +1689,7 @@
   // ------------------------------------------------------------ 开始界面
   function showStart() {
     document.body.classList.add('starting');
-    G = null; sel = -1; hover = -1; fx = []; lastRatio = null; lastFinal = null; chosenOrigin = null;
+    G = null; sel = -1; hover = -1; fx = []; lastRatio = null; lastFinal = null; chosenOrigin = null; lastTurnSnap = null; lastReport = null; sideShownSel = -2;
     cam = null; mini = null; drag = null; pinch = null; pointers.clear();
     hideHudTip();
     const sv = loadSave();
@@ -1600,7 +1740,7 @@
 
   function resumeGame(sv) {
     document.body.classList.remove('starting');
-    undoStack = [];
+    undoStack = []; lastTurnSnap = null; lastReport = null;
     G = sv.st; sel = (sv.sel != null && G.tiles[sv.sel]) ? sv.sel : -1; hover = -1;
     lastRatio = (sv.lastRatio === undefined ? null : sv.lastRatio); lastFinal = null; fx = []; layer = 'terrain';
     $('#start').classList.add('hide');
@@ -1626,7 +1766,7 @@
     document.body.classList.remove('starting');
     $('#start').classList.add('hide');
     clearSave();
-    undoStack = [];
+    undoStack = []; lastTurnSnap = null; lastReport = null;
     G = S.createGame(originId, (Date.now() % 2147483647) || 20261228);
     sel = -1; hover = -1; layer = 'terrain'; fx = []; lastRatio = null; lastFinal = null;
     // 默认选中落邑之地
@@ -1652,6 +1792,8 @@
     bindHudTips();
     $('#btnEnd').addEventListener('click', endTurn);
     $('#btnHelp').addEventListener('click', () => { if (!$('#start').classList.contains('hide')) return; showHelp(); });
+    $('#btnTowns').addEventListener('click', () => { if (!$('#start').classList.contains('hide')) return; showTowns(); });
+    $('#btnChronicle').addEventListener('click', () => { if (!$('#start').classList.contains('hide')) return; showChronicle(); });
     $('#ticker').addEventListener('click', e => {
       if (!e.target.closest('#warnBtn') || !G) return;
       const danger = G.tiles.filter(t => t.use === 'polder' && (t.breached || t.dike < 22))
@@ -1680,14 +1822,17 @@
       else drawStartBackdrop();
     });
     window.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && modalOpen && document.querySelector('.modal.help')) closeModal();
+      if (e.key === 'Escape' && modalOpen) {
+        if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns')) { e.preventDefault(); closeModal(); return; }
+      }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
         if (!modalOpen && G && undoStack.length) { e.preventDefault(); doUndo(); }
         return;
       }
       if (e.key === 'Enter' && document.activeElement === document.body) {
         if (modalOpen) {
-          const b = document.querySelector('#repNext, #helpClose');
+          const cf = document.querySelector('.modal.confirm');
+          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose');
           if (b) { e.preventDefault(); b.click(); }
         } else if (G && !G.ended) { e.preventDefault(); endTurn(); }
       }
