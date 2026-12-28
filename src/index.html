@@ -19,16 +19,17 @@
       <div class="era-sub" id="hudEra">距今 10,000 年 · 稻作萌芽</div>
     </div>
     <div class="stats">
-      <div class="stat"><span>人口</span><b id="hudPop">—</b></div>
-      <div class="stat"><span>余粮</span><b id="hudFood">—</b></div>
-      <div class="stat"><span>治理力</span><b id="hudGp">—</b></div>
-      <div class="stat"><span>调查</span><b id="hudSurvey">—</b></div>
+      <div class="stat" data-tip="pop" tabindex="0"><span>人口</span><b id="hudPop">—</b></div>
+      <div class="stat" data-tip="food" tabindex="0"><span>余粮</span><b id="hudFood">—</b></div>
+      <div class="stat" data-tip="gp" tabindex="0"><span>治理力</span><b id="hudGp">—</b></div>
+      <div class="stat" data-tip="survey" tabindex="0"><span>调查</span><b id="hudSurvey">—</b></div>
     </div>
     <div class="hud-actions">
       <button class="ghost" id="btnHelp">玩法</button>
       <button class="ghost" id="btnRestart">重开</button>
     </div>
   </header>
+  <div id="hudTip" class="hud-tip" role="tooltip"></div>
 
   <main id="stage">
     <section id="mapWrap">

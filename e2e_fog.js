@@ -73,6 +73,24 @@ const path = require('path');
     await page.evaluate(() => { const z = window.__ZEGUO__; z.focus(z.state.tiles.find(t => t.settle > 0).id, 1.0); });
     await page.waitForTimeout(150);
   }
+  // 0.7) 顶栏四项提示（悬停 / 聚焦）
+  {
+    const out = [];
+    for (const k of ['pop', 'food', 'gp', 'survey']) {
+      await page.locator('.stat[data-tip="' + k + '"]').hover();
+      await page.waitForTimeout(170);
+      const shown = await page.locator('#hudTip.show').count();
+      const head = shown ? (await page.locator('#hudTip h4').innerText()).replace(/\n/g, ' ') : '';
+      out.push(k + ':' + (shown ? 'on' : 'off') + '(' + head + ')');
+      await page.mouse.move(640, 520); await page.waitForTimeout(90);
+    }
+    console.log('hud tips:', out.join(' | '), '| hidden after leave:', (await page.locator('#hudTip.show').count()) === 0);
+    await page.locator('.stat[data-tip="gp"]').focus(); await page.waitForTimeout(140);
+    const fshow = await page.locator('#hudTip.show').count();
+    const ftxt = await page.locator('#hudTip').innerText();
+    await page.locator('.stat[data-tip="gp"]').blur(); await page.waitForTimeout(100);
+    console.log('hud tip focus:', fshow, '| has breakdown:', /时代基础/.test(ftxt), '| hidden after blur:', (await page.locator('#hudTip.show').count()) === 0);
+  }
   await grantGp();
 
   // 1) 点迷雾格：应提示且不选中

@@ -409,6 +409,38 @@ body.starting #zoomCtl, body.starting #minimap, body.starting #mapHint{visibilit
   #zoomCtl{bottom:124px;}
 }
 
+/* ---------------- 顶栏四项提示（人口 / 余粮 / 治理力 / 调查） ---------------- */
+.stat[data-tip]{cursor:help;border-radius:2px;transition:opacity .12s;}
+.stat[data-tip] span{border-bottom:1px dotted rgba(140,170,155,.45);padding-bottom:1px;transition:color .12s,border-color .12s;}
+.stat[data-tip]:hover span,.stat[data-tip]:focus span{color:var(--gold2);border-bottom-color:rgba(217,164,65,.7);}
+.stat[data-tip]:focus{outline:1px solid rgba(217,164,65,.6);outline-offset:4px;}
+.stat[data-tip]:focus:not(:focus-visible){outline:none;}
+.hud-tip{
+  position:fixed;z-index:120;display:none;pointer-events:none;
+  background:rgba(7,14,12,.97);border:1px solid var(--line2);border-radius:3px;
+  padding:11px 14px 12px;font-size:12px;line-height:1.78;color:var(--muted);
+  max-width:336px;box-shadow:0 10px 30px rgba(0,0,0,.55);
+}
+.hud-tip.show{display:block;animation:hudTipIn .12s ease-out;}
+@keyframes hudTipIn{from{opacity:0;transform:translateY(-3px);}to{opacity:1;transform:none;}}
+.hud-tip h4{
+  margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--line);
+  font-family:var(--serif);font-size:14px;font-weight:600;color:var(--gold2);letter-spacing:.1em;
+  display:flex;align-items:baseline;justify-content:space-between;gap:14px;
+}
+.hud-tip h4 em{font-style:normal;font-family:var(--sans);font-size:11.5px;color:var(--ink);letter-spacing:.02em;font-weight:400;white-space:nowrap;}
+.hud-tip p{margin:0 0 6px;}
+.hud-tip p:last-child{margin-bottom:0;}
+.hud-tip b{color:var(--ink);font-weight:500;}
+.hud-tip .t-ok{color:#9fd07f;} .hud-tip .t-warn{color:#e7b45c;} .hud-tip .t-bad{color:#ec866c;}
+.hud-tip .t-pips{display:flex;gap:6px 12px;flex-wrap:wrap;margin-top:2px;}
+.hud-tip .t-pip{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);white-space:nowrap;}
+.hud-tip .t-pip.off{opacity:.45;}
+.hud-tip .t-pip i{display:inline-block;width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.16);}
+.hud-tip .t-pip i.on{background:var(--gold2);box-shadow:0 0 5px rgba(240,197,109,.55);}
+body.starting .hud-tip{display:none !important;}
+@media (max-width:1180px){ .hud-tip{max-width:300px;font-size:11.5px;} }
+
 </style>
 </head>
 <body>
@@ -423,16 +455,17 @@ body.starting #zoomCtl, body.starting #minimap, body.starting #mapHint{visibilit
       <div class="era-sub" id="hudEra">距今 10,000 年 · 稻作萌芽</div>
     </div>
     <div class="stats">
-      <div class="stat"><span>人口</span><b id="hudPop">—</b></div>
-      <div class="stat"><span>余粮</span><b id="hudFood">—</b></div>
-      <div class="stat"><span>治理力</span><b id="hudGp">—</b></div>
-      <div class="stat"><span>调查</span><b id="hudSurvey">—</b></div>
+      <div class="stat" data-tip="pop" tabindex="0"><span>人口</span><b id="hudPop">—</b></div>
+      <div class="stat" data-tip="food" tabindex="0"><span>余粮</span><b id="hudFood">—</b></div>
+      <div class="stat" data-tip="gp" tabindex="0"><span>治理力</span><b id="hudGp">—</b></div>
+      <div class="stat" data-tip="survey" tabindex="0"><span>调查</span><b id="hudSurvey">—</b></div>
     </div>
     <div class="hud-actions">
       <button class="ghost" id="btnHelp">玩法</button>
       <button class="ghost" id="btnRestart">重开</button>
     </div>
   </header>
+  <div id="hudTip" class="hud-tip" role="tooltip"></div>
 
   <main id="stage">
     <section id="mapWrap">
@@ -1165,7 +1198,7 @@ body.starting #zoomCtl, body.starting #minimap, body.starting #mapHint{visibilit
   // ------------------------------------------------------------------ 区域行动
   const REGION_ACTIONS = {
     maintain: { id: 'maintain', label: '岁修', cost: 2, desc: '疏浚沟洫、培土固堤：本区所有堤防 / 圩堤 +26，并堵复决口。' },
-    survey: { id: 'survey', label: '考古调查', cost: 1, desc: '普查与钻探：揭示本区隐伏土性，减缓堤防失修（一级 −18%），并增益「文录」终评。只耗 1 力，余力即可为之。' }
+    survey: { id: 'survey', label: '考古调查', cost: 1, desc: '普查与钻探：揭示本区隐伏土性，减缓堤防失修（每级 −16%），并增益「文录」终评。只耗 1 力，余力即可为之。' }
   };
 
   function canRegionAct(state, regId, id) {
@@ -2521,6 +2554,107 @@ body.starting #zoomCtl, body.starting #minimap, body.starting #mapHint{visibilit
   }, { passive: false });
 
   // ------------------------------------------------------------ 渲染：HUD 与底栏  // ------------------------------------------------------------ 渲染：HUD 与底栏
+  // ------------------------------------------------------------ 顶栏数据提示（悬停 / 键盘聚焦）
+  let hudTipKind = null, hudTipEl = null;
+  function hudTipHtml(kind) {
+    if (!G) return '';
+    if (kind === 'pop') {
+      const need = G.pop * 0.12;
+      const r = lastRatio;
+      const rTxt = r === null ? '尚未结算' : Math.round(r * 100) + '%';
+      const trend = r === null ? '演进一幕后方见分晓' : (r >= 1 ? '岁入足以养人，户口将随之滋长' : '岁入不足，将现缺口而致饥馑减员');
+      return '<h4>人口<em>' + G.pop.toFixed(1) + ' 万口</em></h4>' +
+        '<p>每万人每幕需口粮 <b>0.12</b> 粮——这一幕共需约 <b>' + need.toFixed(1) + '</b> 粮。当前余粮率 <b>' + rTxt + '</b>：' + trend + '。</p>' +
+        '<p>余粮率 ≥ 100% 时，结算后人口按余粮之丰与口粮上限而增长（地广人稀时增得快，渐近上限则放缓）；余粮不足即按缺口成数饿殍减员。洪水、干旱、蝗蝻、疫病与聚落被毁，都会直接折损户口。</p>' +
+        '<p>只计聚落辖域之内的生民。终卷「生民」以此为准：<b>600 万为满分</b>，占综合 40%。</p>';
+    }
+    if (kind === 'food') {
+      if (lastRatio === null) {
+        return '<h4>余粮<em>—</em></h4>' +
+          '<p>余粮率 = 本幕岁入 ÷ 全域口粮之需。</p>' +
+          '<p>点「演进 · 下一时代」结算后，这里会显示上一幕的余粮率：<b class="t-ok">≥102% 绿</b>、92–102% 黄、<b class="t-bad">&lt;92% 红</b>。</p>' +
+          '<p>余粮率连着人口增减，其历年均值也计入终卷「永续」（30%）。</p>';
+      }
+      const cls = lastRatio >= 1.02 ? 't-ok' : lastRatio >= 0.92 ? 't-warn' : 't-bad';
+      const rep = lastReport || (G && G.lastReport) || null;
+      let detail = '';
+      if (rep && rep.supply != null && rep.need != null) {
+        detail = '<p>上一幕：岁入 <b>' + Number(rep.supply).toFixed(1) + '</b> ÷ 口粮之需 <b>' + Number(rep.need).toFixed(1) + '</b> = 余粮率 <b class="' + cls + '">' + Math.round(lastRatio * 100) + '%</b>。</p>';
+      } else {
+        detail = '<p>上一幕余粮率 <b class="' + cls + '">' + Math.round(lastRatio * 100) + '%</b>。</p>';
+      }
+      return '<h4>余粮<em><span class="' + cls + '">' + Math.round(lastRatio * 100) + '%</span></em></h4>' + detail +
+        '<p>≥100%：仓有余粮，人口增长；不足 100%：出现缺口，差额化为饥荒减员。</p>' +
+        '<p>岁入 = 辖域之内各田岁入（水田 · 旱地 · 圩田 · 渔采 · 河湖渔利）之和；洪水、干旱、蝗灾在结算时已折损当幕收成。历年余粮率均值计入「永续」。</p>';
+    }
+    if (kind === 'gp') {
+      const ti = Math.min(G.turn, S.TURNS.length - 1);
+      const era = S.ERAS[S.eraOf(S.TURN_STARTS[ti])];
+      const bonus = G.mods.gpBonus || 0;
+      const settleN = S.settleSum(G), surveyN = S.surveySum(G);
+      const parts = [];
+      parts.push('时代基础 <b>' + era.base + '</b>');
+      if (bonus) parts.push('史事屯田 <b>+' + bonus + '</b>');
+      parts.push('聚落 ' + settleN + ' 级 × 0.35 = <b>' + (0.35 * settleN).toFixed(2) + '</b>');
+      parts.push('调查 ' + surveyN + ' 级 × 0.2 = <b>' + (0.2 * surveyN).toFixed(2) + '</b>');
+      return '<h4>治理力<em>本幕 ' + G.gp + ' / ' + G.gpMax + '</em></h4>' +
+        '<p>每幕开始回满、<b>不累积</b>。今幕之额 = ' + parts.join(' + ') + '，取整得 <b>' + G.gpMax + '</b>。</p>' +
+        '<p>用途：垦水田/旱地 2 · 林泽渔采 1 · 开凿陂塘 2 · 围圩为田 4 · 筑堤/加固 2 · 升格聚落 2 · 立邑 3 · 退田还湖 1；岁修 2 力、考古调查 1 力（须本区已有聚落）。</p>' +
+        '<p>' + (G.ended ? '长卷已终。' : (G.gp === 0 ? '本幕治理力已用尽，可以「演进」了。' : '剩 1 力时不妨去做一次考古调查。')) + '</p>';
+    }
+    if (kind === 'survey') {
+      const sum = S.surveySum(G);
+      const pips = G.regions.map(function (r) {
+        const hasTown = G.tiles.some(function (t) { return t.region === r.id && t.settle > 0; });
+        const dots = [0, 1].map(function (i) { return '<i class="' + (i < r.survey ? 'on' : '') + '"></i>'; }).join('');
+        return '<span class="t-pip' + (hasTown ? '' : ' off') + '" title="' + r.name + '">' + r.short + dots + '</span>';
+      }).join('');
+      const noTown = G.regions.filter(function (r) { return !G.tiles.some(function (t) { return t.region === r.id && t.settle > 0; }); }).map(function (r) { return r.short; });
+      return '<h4>调查<em>' + sum + ' / 10 级</em></h4>' +
+        '<div class="t-pips">' + pips + '</div>' +
+        '<p style="margin-top:7px">五区各两级：<b>一级</b>普查（辨明隐伏土性：淤 +15% 岁入、黏 涝 +20%、泥 旱 −20%；堤防失修 −16%）；<b>二级</b>精查（失修共减 32%）。每级只耗 <b>1 治力</b>，但<b>本区须先有聚落</b>。</p>' +
+        (noTown.length ? '<p>尚无聚落、无从调查之区：<b>' + noTown.join('、') + '</b>。</p>' : '') +
+        '<p>终卷「文录」占三成：五区皆立邑、皆精查（10 级）方得满分。</p>';
+    }
+    return '';
+  }
+  function placeHudTip() {
+    const tip = $('#hudTip');
+    if (!tip || !hudTipEl) return;
+    tip.classList.add('show');
+    const r = hudTipEl.getBoundingClientRect();
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = r.left + r.width / 2 - w / 2;
+    x = Math.max(8, Math.min(x, window.innerWidth - w - 8));
+    let y = r.bottom + 10;
+    if (y + h > window.innerHeight - 8) y = Math.max(8, r.top - h - 10);
+    tip.style.left = Math.round(x) + 'px';
+    tip.style.top = Math.round(y) + 'px';
+  }
+  function showHudTip(el, kind) {
+    if (!G || modalOpen) return;
+    const tip = $('#hudTip'); if (!tip) return;
+    const html = hudTipHtml(kind);
+    if (!html) return;
+    hudTipKind = kind; hudTipEl = el;
+    tip.innerHTML = html;
+    placeHudTip();
+  }
+  function hideHudTip() {
+    hudTipKind = null; hudTipEl = null;
+    const tip = $('#hudTip'); if (tip) tip.classList.remove('show');
+  }
+  function bindHudTips() {
+    document.querySelectorAll('.stat[data-tip]').forEach(function (el) {
+      const kind = el.dataset.tip;
+      el.addEventListener('mouseenter', function () { showHudTip(el, kind); });
+      el.addEventListener('mouseleave', hideHudTip);
+      el.addEventListener('focus', function () { showHudTip(el, kind); });
+      el.addEventListener('blur', hideHudTip);
+      el.addEventListener('click', function () { showHudTip(el, kind); });
+    });
+  }
+
   function renderHUD() {
     if (!G) return;
     if (G.ended) {
@@ -2553,6 +2687,11 @@ body.starting #zoomCtl, body.starting #minimap, body.starting #mapHint{visibilit
         const broken = danger.filter(t => t.breached).length;
         warnEl.innerHTML = `<button class="warn-btn" id="warnBtn" title="点击定位到最危急的圩堤">⚠ ${danger.length} 处圩堤告急${broken ? `（${broken} 处决口）` : ''}</button>`;
       } else warnEl.innerHTML = '';
+    }
+    // 顶栏提示若正展开，随数据刷新
+    if (hudTipKind && hudTipEl) {
+      const tip = $('#hudTip');
+      if (tip) { tip.innerHTML = hudTipHtml(hudTipKind); placeHudTip(); }
     }
   }
 
@@ -2821,13 +2960,14 @@ body.starting #zoomCtl, body.starting #minimap, body.starting #mapHint{visibilit
         <div class="lg-note">人类改造之迹：田亩、堤防、陂塘、聚落与圩田层层累加。改造愈深，人与水之牵绊愈紧。</div>`;
     } else {
       el.innerHTML = `<div class="lg-row"><span class="sw"><i style="background:#1a2c2a"></i>未查</span><span class="sw"><i style="background:#2f5e54"></i>普查</span><span class="sw"><i style="background:#6aa894"></i>精查</span><span class="sw"><i style="background:#0a1410;border-color:#f0c56d"></i>淤 黏 泥</span></div>
-        <div class="lg-note">「考古调查」一级可辨隐伏土性：<em>淤</em> 古河道淤沙（+15% 岁入）、<em>黏</em> 黏重低洼（涝 +20%）、<em>泥</em> 泥炭洼地（旱 −20%），并各减堤防失修 18%。</div>`;
+        <div class="lg-note">「考古调查」一级可辨隐伏土性：<em>淤</em> 古河道淤沙（+15% 岁入）、<em>黏</em> 黏重低洼（涝 +20%）、<em>泥</em> 泥炭洼地（旱 −20%），并各减堤防失修 16%（两级共 32%）。</div>`;
     }
   }
 
   // ------------------------------------------------------------ 弹窗
   function openModal(html) {
     modalOpen = true;
+    hideHudTip();
     const mr = $('#modalRoot');
     mr.innerHTML = html;
     mr.classList.add('show');
@@ -2993,6 +3133,7 @@ body.starting #zoomCtl, body.starting #minimap, body.starting #mapHint{visibilit
         </ul>
         <h3>每一幕</h3>
         <ul>
+          <li><em>顶栏四项</em>：把鼠标悬停在（或用 Tab 键聚焦到）顶栏「人口 / 余粮 / 治理力 / 调查」上，会弹出该项的即时账目与规则说明——人口之需、余粮率与岁入、治理力来源明细、五区调查进度。</li>
           <li><em>看地图</em>：按住地图拖动平移，滚轮缩放（以鼠标所在处为锚）；键盘 <span class="kbd">+</span> / <span class="kbd">−</span> 缩放、<span class="kbd">0</span> 看全图；右下缩略图显示全图、迷雾与当前视野框，点击或拖动即可跳转视角。</li>
           <li>点选已探明的地片 → 在右侧查看<em>岁入</em>与<em>洪 / 涝 / 旱</em>三险，消耗<em>治理力</em>行事；点错了可按 <span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 或侧栏「↶ 撤销上一步」回退（每幕内有效）；</li>
           <li>点击底部「演进 · 下一时代」（或按 <span class="kbd">Enter</span>），结算岁入、户口、天时与灾伤，进入下一幕；</li>
@@ -3060,6 +3201,7 @@ body.starting #zoomCtl, body.starting #minimap, body.starting #mapHint{visibilit
     document.body.classList.add('starting');
     G = null; sel = -1; hover = -1; fx = []; lastRatio = null; lastFinal = null; chosenOrigin = null;
     cam = null; mini = null; drag = null; pinch = null; pointers.clear();
+    hideHudTip();
     const sv = loadSave();
     const cards = S.ORIGINS.map(o => `
       <div class="origin" data-origin="${o.id}">
@@ -3157,6 +3299,7 @@ body.starting #zoomCtl, body.starting #minimap, body.starting #mapHint{visibilit
   function bind() {
     buildLayerBar();
     renderLegend();
+    bindHudTips();
     $('#btnEnd').addEventListener('click', endTurn);
     $('#btnHelp').addEventListener('click', () => { if (!$('#start').classList.contains('hide')) return; showHelp(); });
     $('#ticker').addEventListener('click', e => {

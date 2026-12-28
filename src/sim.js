@@ -699,7 +699,7 @@
   // ------------------------------------------------------------------ 区域行动
   const REGION_ACTIONS = {
     maintain: { id: 'maintain', label: '岁修', cost: 2, desc: '疏浚沟洫、培土固堤：本区所有堤防 / 圩堤 +26，并堵复决口。' },
-    survey: { id: 'survey', label: '考古调查', cost: 1, desc: '普查与钻探：揭示本区隐伏土性，减缓堤防失修（一级 −18%），并增益「文录」终评。只耗 1 力，余力即可为之。' }
+    survey: { id: 'survey', label: '考古调查', cost: 1, desc: '普查与钻探：揭示本区隐伏土性，减缓堤防失修（每级 −16%），并增益「文录」终评。只耗 1 力，余力即可为之。' }
   };
 
   function canRegionAct(state, regId, id) {

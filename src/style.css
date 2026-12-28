@@ -400,3 +400,35 @@ body.starting #zoomCtl, body.starting #minimap, body.starting #mapHint{visibilit
   #minimap{width:150px;height:97px;}
   #zoomCtl{bottom:124px;}
 }
+
+/* ---------------- 顶栏四项提示（人口 / 余粮 / 治理力 / 调查） ---------------- */
+.stat[data-tip]{cursor:help;border-radius:2px;transition:opacity .12s;}
+.stat[data-tip] span{border-bottom:1px dotted rgba(140,170,155,.45);padding-bottom:1px;transition:color .12s,border-color .12s;}
+.stat[data-tip]:hover span,.stat[data-tip]:focus span{color:var(--gold2);border-bottom-color:rgba(217,164,65,.7);}
+.stat[data-tip]:focus{outline:1px solid rgba(217,164,65,.6);outline-offset:4px;}
+.stat[data-tip]:focus:not(:focus-visible){outline:none;}
+.hud-tip{
+  position:fixed;z-index:120;display:none;pointer-events:none;
+  background:rgba(7,14,12,.97);border:1px solid var(--line2);border-radius:3px;
+  padding:11px 14px 12px;font-size:12px;line-height:1.78;color:var(--muted);
+  max-width:336px;box-shadow:0 10px 30px rgba(0,0,0,.55);
+}
+.hud-tip.show{display:block;animation:hudTipIn .12s ease-out;}
+@keyframes hudTipIn{from{opacity:0;transform:translateY(-3px);}to{opacity:1;transform:none;}}
+.hud-tip h4{
+  margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--line);
+  font-family:var(--serif);font-size:14px;font-weight:600;color:var(--gold2);letter-spacing:.1em;
+  display:flex;align-items:baseline;justify-content:space-between;gap:14px;
+}
+.hud-tip h4 em{font-style:normal;font-family:var(--sans);font-size:11.5px;color:var(--ink);letter-spacing:.02em;font-weight:400;white-space:nowrap;}
+.hud-tip p{margin:0 0 6px;}
+.hud-tip p:last-child{margin-bottom:0;}
+.hud-tip b{color:var(--ink);font-weight:500;}
+.hud-tip .t-ok{color:#9fd07f;} .hud-tip .t-warn{color:#e7b45c;} .hud-tip .t-bad{color:#ec866c;}
+.hud-tip .t-pips{display:flex;gap:6px 12px;flex-wrap:wrap;margin-top:2px;}
+.hud-tip .t-pip{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);white-space:nowrap;}
+.hud-tip .t-pip.off{opacity:.45;}
+.hud-tip .t-pip i{display:inline-block;width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.16);}
+.hud-tip .t-pip i.on{background:var(--gold2);box-shadow:0 0 5px rgba(240,197,109,.55);}
+body.starting .hud-tip{display:none !important;}
+@media (max-width:1180px){ .hud-tip{max-width:300px;font-size:11.5px;} }
