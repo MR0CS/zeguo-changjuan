@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>泽国长卷 · 长江中下游万年水土经营</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="brand">
+      <div class="brand-title">泽国长卷</div>
+      <div class="brand-sub">长江中下游 · 万年水土经营</div>
+    </div>
+    <div class="era-block">
+      <div class="era-year" id="hudYear">公元前 8050 年</div>
+      <div class="era-sub" id="hudEra">距今 10,000 年 · 稻作萌芽</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>人口</span><b id="hudPop">—</b></div>
+      <div class="stat"><span>余粮</span><b id="hudFood">—</b></div>
+      <div class="stat"><span>治理力</span><b id="hudGp">—</b></div>
+      <div class="stat"><span>调查</span><b id="hudSurvey">—</b></div>
+    </div>
+    <div class="hud-actions">
+      <button class="ghost" id="btnHelp">玩法</button>
+      <button class="ghost" id="btnRestart">重开</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <section id="mapWrap">
+      <canvas id="map"></canvas>
+      <div id="layerBar"></div>
+      <div id="legend"></div>
+      <div id="tip"></div>
+      <div id="toast"></div>
+    </section>
+    <aside id="side"></aside>
+  </main>
+
+  <footer id="ticker">
+    <span class="tick-label">史录</span>
+    <span id="warn"></span>
+    <span id="tickText">—</span>
+    <button id="btnEnd">演进 · 下一时代 →</button>
+  </footer>
+</div>
+
+<div id="modalRoot"></div>
+<div id="start"></div>
+
+<script src="sim.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

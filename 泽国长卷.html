@@ -1,0 +1,2844 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>泽国长卷 · 长江中下游万年水土经营</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<style>
+/* ============================================================
+   泽国长卷 · 样式
+   ============================================================ */
+:root{
+  --bg:#08110e; --bg2:#0c1714; --panel:#0f1b17; --panel2:#13211c; --panel3:#182a23;
+  --line:#20352c; --line2:#2e463b;
+  --ink:#ece5d3; --muted:#94a79c; --dim:#6c7f75;
+  --gold:#d9a441; --gold2:#f0c76d; --teal:#5cbfd3; --green:#8fbe72; --red:#e07a5f; --amber:#e2a44c;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;
+  --sans:"Noto Sans SC","Microsoft YaHei","PingFang SC","Hiragino Sans GB",sans-serif;
+}
+*{box-sizing:border-box;}
+html,body{height:100%;margin:0;}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--sans);
+  overflow:auto; -webkit-font-smoothing:antialiased;
+}
+button{font-family:var(--sans);}
+::-webkit-scrollbar{width:8px;height:8px;}
+::-webkit-scrollbar-thumb{background:#223a30;border-radius:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+
+#app{height:100vh;display:flex;flex-direction:column;min-width:960px;}
+
+/* ---------------- HUD ---------------- */
+#hud{
+  display:flex;align-items:center;gap:26px;padding:9px 22px;min-height:64px;
+  background:linear-gradient(180deg,#0f1c18,#0a1512);
+  border-bottom:1px solid var(--line);position:relative;z-index:10;
+}
+#hud::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(217,164,65,.35),transparent);}
+.brand{flex:0 0 auto;}
+.brand-title{font-family:var(--serif);font-size:23px;letter-spacing:.24em;color:var(--gold2);line-height:1;font-weight:700;}
+.brand-sub{font-size:10px;letter-spacing:.2em;color:var(--dim);margin-top:6px;}
+.era-block{min-width:230px;padding-left:22px;border-left:1px solid var(--line);}
+.era-year{font-family:var(--serif);font-size:21px;letter-spacing:.06em;line-height:1.15;}
+.era-sub{font-size:11.5px;color:var(--muted);margin-top:4px;letter-spacing:.05em;}
+.stats{display:flex;gap:26px;margin-left:auto;}
+.stat{display:flex;flex-direction:column;gap:2px;min-width:58px;}
+.stat span{font-size:10.5px;color:var(--dim);letter-spacing:.16em;}
+.stat b{font-family:var(--serif);font-size:20px;font-weight:600;color:var(--ink);line-height:1.2;}
+.stat b small{font-size:11px;color:var(--muted);font-family:var(--sans);font-weight:400;margin-left:2px;letter-spacing:0;}
+.stat b.ok{color:#9fd07f;} .stat b.warn{color:#e7b45c;} .stat b.bad{color:#ec866c;}
+.hud-actions{display:flex;gap:8px;margin-left:6px;}
+button.ghost{
+  background:transparent;border:1px solid var(--line2);color:var(--muted);
+  font-size:12px;padding:6px 13px;border-radius:2px;cursor:pointer;letter-spacing:.1em;transition:all .15s;
+}
+button.ghost:hover{border-color:var(--gold);color:var(--gold2);}
+
+/* ---------------- Stage ---------------- */
+#stage{display:flex;flex:1;min-height:0;}
+#mapWrap{
+  position:relative;flex:1;min-width:0;overflow:hidden;
+  background:radial-gradient(1300px 760px at 46% 42%, #12231d 0%, #0b1613 55%, #070f0d 100%);
+}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:pointer;}
+
+#layerBar{position:absolute;top:14px;left:18px;display:flex;gap:6px;z-index:5;}
+.layer-btn{
+  background:rgba(11,22,18,.82);border:1px solid var(--line2);color:var(--muted);
+  padding:6px 13px;font-size:12px;letter-spacing:.12em;border-radius:2px;cursor:pointer;transition:all .15s;
+  backdrop-filter:blur(4px);
+}
+.layer-btn:hover{color:var(--ink);border-color:#4a6a58;}
+.layer-btn.on{background:rgba(217,164,65,.14);border-color:var(--gold);color:var(--gold2);}
+
+#legend{position:absolute;right:16px;top:14px;z-index:5;font-size:11px;color:var(--muted);
+  background:rgba(9,18,15,.78);border:1px solid var(--line);padding:9px 12px;border-radius:2px;backdrop-filter:blur(4px);max-width:330px;}
+#legend .lg-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+#legend .sw{display:inline-flex;align-items:center;gap:5px;margin-right:8px;white-space:nowrap;}
+#legend .sw i{width:11px;height:11px;border-radius:2px;display:inline-block;border:1px solid rgba(0,0,0,.4);}
+#legend .grad{width:170px;height:8px;border-radius:4px;display:inline-block;}
+#legend .lg-note{color:var(--dim);margin-top:5px;line-height:1.6;}
+
+#tip{
+  position:absolute;display:none;pointer-events:none;z-index:8;
+  background:rgba(7,14,12,.94);border:1px solid var(--line2);border-radius:3px;
+  padding:8px 11px;font-size:12px;line-height:1.65;max-width:250px;
+  box-shadow:0 8px 24px rgba(0,0,0,.5);
+}
+#tip b{color:var(--gold2);font-family:var(--serif);font-size:13.5px;letter-spacing:.04em;}
+#tip .t-sub{color:var(--muted);}
+#tip .t-risk{color:#cfc7b5;}
+#tip .t-risk em{font-style:normal;color:var(--amber);}
+
+#toast{
+  position:absolute;top:62px;left:50%;transform:translate(-50%,-6px);z-index:20;
+  background:rgba(12,24,19,.96);border:1px solid var(--gold);color:var(--gold2);
+  padding:8px 18px;font-size:13px;letter-spacing:.04em;border-radius:2px;
+  opacity:0;transition:opacity .25s, transform .25s;pointer-events:none;max-width:70%;text-align:center;
+  box-shadow:0 10px 30px rgba(0,0,0,.45);
+}
+#toast.show{opacity:1;transform:translate(-50%,0);}
+#toast.bad{border-color:#a8503e;color:#f0a58f;}
+
+/* ---------------- Sidebar ---------------- */
+#side{
+  width:362px;flex:0 0 362px;overflow-y:auto;overflow-x:hidden;
+  background:linear-gradient(180deg,#101d18,#0b1512);
+  border-left:1px solid var(--line);padding:16px 16px 26px;
+}
+.side-kicker{font-size:10.5px;letter-spacing:.2em;color:var(--dim);margin-bottom:6px;}
+.tile-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}
+.tile-loc{font-size:11.5px;color:var(--muted);letter-spacing:.06em;}
+.tile-loc i{display:inline-block;width:3px;height:3px;background:var(--gold);border-radius:50%;margin:0 6px 3px;}
+.tile-title{font-family:var(--serif);font-size:28px;letter-spacing:.08em;margin:5px 0 2px;line-height:1.2;}
+.tile-title small{font-size:12px;color:var(--dim);letter-spacing:.1em;margin-left:8px;font-family:var(--sans);}
+.x-btn{background:none;border:none;color:var(--dim);font-size:18px;cursor:pointer;padding:2px 4px;line-height:1;border-radius:2px;}
+.x-btn:hover{color:var(--ink);background:rgba(255,255,255,.05);}
+.yield-line{display:flex;align-items:baseline;gap:8px;margin:8px 0 2px;}
+.yield-line .yv{font-family:var(--serif);font-size:30px;color:#d7e6c0;line-height:1;}
+.yield-line .yv em{font-style:normal;font-size:12px;color:var(--dim);margin-left:3px;font-family:var(--sans);letter-spacing:.08em;}
+.yield-line .yp{font-size:11.5px;color:var(--dim);}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px;}
+.chip{font-size:11px;padding:2px 9px;border:1px solid var(--line2);border-radius:11px;color:var(--muted);white-space:nowrap;letter-spacing:.03em;}
+.chip.gold{border-color:rgba(217,164,65,.55);color:var(--gold2);}
+.chip.red{border-color:rgba(224,122,95,.6);color:#f0a58f;background:rgba(224,122,95,.08);}
+.chip.blue{border-color:rgba(92,191,211,.45);color:#9ed8e4;}
+
+.sec{margin-top:16px;}
+.sec-h{font-size:10.5px;letter-spacing:.2em;color:var(--dim);margin-bottom:8px;display:flex;align-items:center;gap:8px;}
+.sec-h::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent);}
+.risk{display:grid;grid-template-columns:24px 1fr 46px;align-items:center;gap:9px;margin-bottom:6px;font-size:11.5px;}
+.risk .rk{color:var(--muted);letter-spacing:.08em;}
+.risk .bar{height:5px;background:#172720;border-radius:3px;overflow:hidden;}
+.risk .bar i{display:block;height:100%;border-radius:3px;transition:width .25s;}
+.risk em{font-style:normal;text-align:right;color:#cfc7b5;font-variant-numeric:tabular-nums;}
+.risk-note{font-size:11px;color:var(--dim);margin-top:4px;line-height:1.6;}
+.trait-box{margin-top:8px;padding:8px 10px;border:1px dashed var(--line2);border-radius:2px;font-size:11.5px;color:var(--muted);line-height:1.65;}
+.trait-box b{color:var(--gold2);font-family:var(--serif);letter-spacing:.06em;}
+.works-line{font-size:11.5px;color:var(--muted);line-height:1.8;}
+.works-line b{color:#d8d0bd;font-weight:500;}
+
+.act-group{margin-bottom:10px;}
+.act-group-title{font-size:10.5px;letter-spacing:.16em;color:var(--dim);margin:0 0 6px;}
+.act-grid{display:grid;grid-template-columns:1fr;gap:6px;}
+button.act{
+  display:flex;align-items:center;gap:9px;padding:7px 11px;background:#12231d;border:1px solid var(--line2);
+  color:var(--ink);border-radius:2px;cursor:pointer;text-align:left;transition:all .13s;min-height:43px;
+}
+button.act:hover:not(:disabled){border-color:var(--gold);background:#1a2e26;transform:translateY(-1px);}
+button.act:active:not(:disabled){transform:translateY(0);}
+button.act:disabled{opacity:.34;cursor:not-allowed;}
+button.act .ico{
+  width:25px;height:25px;flex:0 0 25px;border-radius:50%;display:grid;place-items:center;
+  background:rgba(217,164,65,.11);color:var(--gold2);font-family:var(--serif);font-size:13px;border:1px solid rgba(217,164,65,.25);
+}
+button.act .txt{flex:1;min-width:0;}
+button.act .lab{font-size:12.5px;letter-spacing:.04em;display:block;white-space:nowrap;}
+button.act .sub{font-size:10.5px;color:var(--dim);display:block;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+button.act .sub.up{color:#9ccf7c;} button.act .sub.down{color:#e79a84;}
+button.act .cost{margin-left:auto;font-size:11px;color:var(--gold);white-space:nowrap;font-variant-numeric:tabular-nums;}
+button.act.wide{grid-column:1 / -1;}
+
+.reg-box{margin-top:14px;padding:12px 12px 11px;border:1px solid var(--line);background:rgba(14,27,22,.65);border-radius:3px;}
+.reg-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+.reg-title b{font-family:var(--serif);font-size:14.5px;letter-spacing:.08em;color:#e7dfcc;}
+.pips{display:inline-flex;gap:3px;vertical-align:middle;margin-left:4px;}
+.pips i{width:6px;height:6px;border-radius:50%;background:#223a30;display:inline-block;}
+.pips i.on{background:var(--gold);}
+.reg-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.reg-actions button{justify-content:center;}
+
+.overview-intro{font-family:var(--serif);font-size:13px;line-height:1.95;color:#c9c2b0;margin:6px 0 4px;}
+.reg-row{padding:10px 0;border-bottom:1px solid rgba(46,70,59,.55);}
+.reg-row:last-child{border-bottom:none;}
+.reg-row-top{display:flex;align-items:baseline;gap:8px;}
+.reg-row-top b{font-family:var(--serif);font-size:14.5px;letter-spacing:.06em;}
+.reg-row-top .lvl{margin-left:auto;font-size:10.5px;color:var(--dim);}
+.reg-row-meta{font-size:11px;color:var(--dim);margin:4px 0 7px;line-height:1.6;}
+.reg-row-acts{display:flex;gap:6px;}
+.reg-row-acts button{padding:4px 9px;font-size:11px;border:1px solid var(--line2);background:#12231d;color:var(--muted);border-radius:2px;cursor:pointer;transition:all .13s;}
+.reg-row-acts button:hover:not(:disabled){border-color:var(--gold);color:var(--gold2);}
+.reg-row-acts button:disabled{opacity:.35;cursor:not-allowed;}
+.tips{margin-top:14px;padding:11px 12px;border:1px dashed var(--line2);border-radius:3px;font-size:11.5px;line-height:1.85;color:var(--muted);}
+.tips b{color:var(--gold2);font-weight:500;}
+
+/* ---------------- Ticker ---------------- */
+#ticker{
+  height:46px;display:flex;align-items:center;gap:14px;padding:0 18px;flex:0 0 46px;
+  background:#0a1411;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);z-index:10;
+}
+.tick-label{font-family:var(--serif);color:var(--gold);letter-spacing:.24em;font-size:12px;flex:0 0 auto;}
+#tickText{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.03em;}
+#btnEnd{
+  flex:0 0 auto;font-family:var(--serif);font-size:14px;letter-spacing:.14em;color:#1a1306;
+  background:linear-gradient(180deg,#e3b259,#bf8d2f);border:none;border-radius:2px;padding:9px 20px;cursor:pointer;
+  transition:all .15s;box-shadow:0 4px 14px rgba(217,164,65,.18);
+}
+#btnEnd:hover{filter:brightness(1.08);box-shadow:0 6px 18px rgba(217,164,65,.3);}
+#btnEnd:active{transform:translateY(1px);}
+#btnEnd:disabled{background:#1d2c25;color:#5d7066;box-shadow:none;cursor:not-allowed;}
+
+/* ---------------- Modal ---------------- */
+#modalRoot{
+  position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+  background:rgba(4,9,8,.74);backdrop-filter:blur(3px);padding:20px;
+}
+#modalRoot.show{display:flex;}
+.modal{
+  width:min(640px,94vw);max-height:88vh;overflow-y:auto;position:relative;
+  background:linear-gradient(180deg,#12211b,#0c1814);border:1px solid #38523f;
+  box-shadow:0 34px 90px rgba(0,0,0,.65), inset 0 1px 0 rgba(240,199,109,.14);
+  padding:26px 32px 24px;border-radius:2px;animation:mIn .26s ease-out;
+}
+@keyframes mIn{from{opacity:0;transform:translateY(10px) scale(.985);}to{opacity:1;transform:none;}}
+.modal::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(217,164,65,.8),transparent);}
+.m-kicker{font-size:11px;letter-spacing:.24em;color:var(--gold);margin-bottom:8px;}
+.m-title{font-family:var(--serif);font-size:27px;letter-spacing:.08em;margin:0 0 12px;color:#f2e9d2;line-height:1.3;font-weight:700;}
+.m-body{font-family:var(--serif);font-size:15px;line-height:2.05;color:#d6cfbd;margin:0 0 18px;text-indent:2em;}
+.m-actions{display:flex;justify-content:flex-end;margin-top:18px;}
+.btn-main{
+  font-family:var(--serif);font-size:15px;letter-spacing:.18em;padding:11px 26px;border:none;border-radius:2px;
+  background:linear-gradient(180deg,#e3b259,#bf8d2f);color:#1a1306;cursor:pointer;transition:all .15s;
+}
+.btn-main:hover{filter:brightness(1.08);}
+.btn-ghost2{
+  font-family:var(--sans);font-size:13px;letter-spacing:.12em;padding:10px 20px;border:1px solid var(--line2);
+  border-radius:2px;background:transparent;color:var(--muted);cursor:pointer;transition:all .15s;
+}
+.btn-ghost2:hover{border-color:var(--gold);color:var(--gold2);}
+
+.delta-row{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:4px 0 15px;}
+.delta-card{background:rgba(9,18,15,.65);border:1px solid var(--line);padding:9px 11px;border-radius:2px;}
+.delta-card span{font-size:10.5px;letter-spacing:.12em;color:var(--dim);display:block;}
+.delta-card b{font-family:var(--serif);font-size:19px;display:block;margin-top:3px;letter-spacing:.02em;}
+.delta-card em{font-style:normal;font-size:10.5px;color:var(--dim);display:block;margin-top:2px;}
+.up{color:#9fd07f;} .down{color:#ec866c;} .flat{color:#d8d0bd;}
+
+.m-events{list-style:none;margin:0;padding:0;}
+.m-events li{padding:6px 0 6px 14px;border-left:2px solid var(--line2);margin-bottom:7px;font-size:13px;line-height:1.75;color:#cec7b6;}
+.m-events li.bad{border-color:#a24c3c;}
+.m-events li.good{border-color:#5f8f4f;}
+.m-events li.info{border-color:#3d6b74;}
+.m-events li.note{border-color:#3a5346;color:#b9c2b7;}
+.era-banner{margin:12px 0;padding:10px 14px;border:1px solid rgba(217,164,65,.42);background:rgba(217,164,65,.07);
+  font-family:var(--serif);font-size:14px;letter-spacing:.05em;color:var(--gold2);line-height:1.7;}
+
+.opt{
+  display:block;width:100%;text-align:left;padding:12px 15px;margin-top:9px;background:#14251e;
+  border:1px solid var(--line2);cursor:pointer;color:var(--ink);border-radius:2px;transition:all .15s;
+}
+.opt:hover{border-color:var(--gold);background:#1b2f26;transform:translateX(2px);}
+.opt b{font-family:var(--serif);font-size:15.5px;display:block;letter-spacing:.06em;color:#f0e8d2;}
+.opt span{display:block;font-size:12px;color:var(--muted);margin-top:4px;line-height:1.6;}
+
+/* ---------------- Ending ---------------- */
+.modal.ending{width:min(730px,94vw);text-align:center;padding:36px 42px 30px;}
+.seal{
+  position:absolute;top:26px;right:30px;width:62px;height:62px;border:2px solid var(--gold);border-radius:6px;
+  display:grid;place-items:center;font-family:var(--serif);font-size:34px;font-weight:700;color:var(--gold2);
+  transform:rotate(8deg);opacity:.9;box-shadow:0 0 0 1px rgba(217,164,65,.25) inset;
+}
+.seal small{display:block;font-size:9px;letter-spacing:.2em;position:absolute;bottom:4px;left:0;right:0;text-align:center;color:var(--gold);font-family:var(--sans);font-weight:400;}
+.end-kicker{font-size:11px;letter-spacing:.28em;color:var(--gold);}
+.end-title{font-family:var(--serif);font-size:38px;letter-spacing:.14em;margin:12px 0 6px;color:var(--gold2);line-height:1.3;font-weight:700;}
+.end-sub{font-family:var(--serif);color:var(--muted);letter-spacing:.16em;font-size:13px;}
+.end-story{font-family:var(--serif);text-align:left;line-height:2.1;font-size:15px;color:#d6cfbd;margin:22px 0 18px;text-indent:2em;}
+.end-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0 10px;}
+.metric{background:rgba(9,18,15,.6);border:1px solid var(--line);padding:12px 8px 10px;border-radius:2px;}
+.metric span{font-size:11px;letter-spacing:.22em;color:var(--dim);display:block;}
+.metric b{font-family:var(--serif);font-size:30px;color:#ecdfc2;display:block;margin:5px 0 3px;line-height:1;}
+.metric em{font-style:normal;font-size:11px;color:var(--dim);letter-spacing:.03em;}
+.end-stats{font-size:12px;color:var(--muted);letter-spacing:.03em;margin:8px 0 4px;line-height:1.8;}
+.end-actions{display:flex;justify-content:center;gap:12px;margin-top:20px;}
+
+/* ---------------- Help ---------------- */
+.modal.help{width:min(700px,94vw);}
+.help h3{font-family:var(--serif);font-size:16px;letter-spacing:.1em;color:var(--gold2);margin:18px 0 7px;}
+.help p,.help li{font-size:13px;line-height:1.95;color:#c9c2b0;margin:0 0 6px;}
+.help ul{margin:0;padding-left:20px;}
+.help em{font-style:normal;color:var(--gold2);}
+.help .kbd{display:inline-block;padding:0 6px;border:1px solid var(--line2);border-radius:2px;font-size:11.5px;color:var(--muted);background:#12231d;}
+
+/* ---------------- Start screen ---------------- */
+#start{
+  position:fixed;inset:0;z-index:90;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;
+  background:
+    radial-gradient(900px 560px at 50% 12%, rgba(55,110,94,.32), transparent 72%),
+    radial-gradient(700px 500px at 85% 90%, rgba(217,164,65,.08), transparent 70%),
+    linear-gradient(180deg,#0c1814 0%,#08110e 60%,#050b09 100%);
+}
+#start.hide{display:none;}
+.start-inner{width:min(980px,94vw);padding:36px 0 30px;text-align:center;margin:auto;}
+.start-kicker{letter-spacing:.3em;font-size:12px;color:var(--gold);}
+.start-title{
+  font-family:var(--serif);font-size:78px;letter-spacing:.2em;margin:12px 0 2px;color:#f3e8cc;
+  text-shadow:0 0 46px rgba(217,164,65,.28);line-height:1.15;font-weight:700;padding-left:.2em;
+}
+.start-sub{font-family:var(--serif);font-size:15px;letter-spacing:.3em;color:var(--muted);margin-top:2px;}
+.start-lead{
+  font-family:var(--serif);font-size:15.5px;line-height:2.15;color:#c6bfac;max-width:780px;
+  margin:20px auto 24px;text-align:left;text-indent:2em;
+}
+.origins{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;text-align:left;}
+.origin{
+  background:rgba(15,28,23,.82);border:1px solid var(--line2);padding:18px 18px 15px;cursor:pointer;
+  transition:all .16s;position:relative;border-radius:2px;
+}
+.origin:hover{border-color:#7d7048;transform:translateY(-2px);}
+.origin.sel{border-color:var(--gold);background:rgba(27,45,36,.92);box-shadow:0 0 0 1px rgba(217,164,65,.3),0 14px 34px rgba(0,0,0,.4);transform:translateY(-2px);}
+.o-ico{
+  width:46px;height:46px;border:1px solid rgba(217,164,65,.45);border-radius:50%;display:grid;place-items:center;
+  font-family:var(--serif);font-size:24px;color:var(--gold2);margin-bottom:11px;background:rgba(217,164,65,.06);
+}
+.origin h3{font-family:var(--serif);font-size:20px;margin:0 0 2px;letter-spacing:.1em;}
+.o-tag{font-size:11px;color:var(--gold);letter-spacing:.16em;}
+.origin p{font-size:12.5px;line-height:1.85;color:var(--muted);margin:9px 0 11px;min-height:70px;}
+.o-bonus{font-size:11.5px;color:#a9cc8d;border-top:1px dashed var(--line2);padding-top:8px;letter-spacing:.05em;}
+.start-foot{display:flex;align-items:center;justify-content:center;gap:22px;margin-top:24px;}
+.origin-hint{font-family:var(--serif);font-size:13px;color:var(--muted);letter-spacing:.08em;}
+button.big{
+  font-family:var(--serif);font-size:17px;letter-spacing:.26em;padding:13px 34px 13px 40px;border:none;border-radius:2px;
+  background:linear-gradient(180deg,#e3b259,#bf8d2f);color:#1c1408;cursor:pointer;
+  box-shadow:0 10px 28px rgba(217,164,65,.26);transition:all .16s;
+}
+button.big:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px);}
+button.big:disabled{background:#22332a;color:#5f7268;box-shadow:none;cursor:not-allowed;}
+.start-note{margin-top:22px;font-size:11.5px;color:var(--dim);letter-spacing:.05em;line-height:1.9;}
+
+@media (max-width:1180px){
+  .brand-sub{display:none;}
+  .stats{gap:16px;}
+  #side{width:322px;flex-basis:322px;}
+  .brand-title{font-size:20px;}
+  .era-block{min-width:190px;padding-left:16px;}
+  #legend{max-width:290px;}
+}
+.modal.report .m-title{font-size:22px;letter-spacing:.05em;line-height:1.45;}
+.modal.report{padding-top:24px;}
+
+@media (max-height:740px){
+  .start-title{font-size:56px;}
+  .start-lead{margin:12px auto 16px;line-height:1.95;}
+  .start-inner{padding:20px 0 18px;}
+  .start-note{margin-top:14px;}
+  #legend .lg-note{display:none;}
+}
+@media (max-width:900px){
+  .origins{grid-template-columns:1fr;}
+  .origin p{min-height:0;}
+  .start-title{font-size:46px;letter-spacing:.14em;}
+}
+
+/* ---------------- 危堤警示 / 续卷 ---------------- */
+#warn{display:inline-flex;flex:0 0 auto;}
+.warn-btn{
+  background:rgba(224,122,95,.12);border:1px solid rgba(224,122,95,.65);color:#f2a58e;
+  font-size:11.5px;padding:4px 11px;border-radius:11px;cursor:pointer;letter-spacing:.04em;white-space:nowrap;
+  animation:warnPulse 1.6s ease-in-out infinite;font-family:var(--sans);
+}
+.warn-btn:hover{background:rgba(224,122,95,.25);color:#ffd0c0;}
+@keyframes warnPulse{0%,100%{box-shadow:0 0 0 0 rgba(224,122,95,.38);}50%{box-shadow:0 0 0 6px rgba(224,122,95,0);}}
+.continue-row{display:flex;justify-content:center;margin-top:13px;}
+.btn-continue{
+  font-family:var(--serif);font-size:14px;letter-spacing:.1em;padding:9px 24px;border:1px solid rgba(217,164,65,.55);
+  background:rgba(217,164,65,.08);color:var(--gold2);border-radius:2px;cursor:pointer;transition:all .15s;
+}
+.btn-continue:hover{background:rgba(217,164,65,.18);border-color:var(--gold);}
+#legend .lg-note b{color:var(--gold2);font-weight:500;}
+
+.gp-hint{font-style:normal;font-size:10px;color:var(--gold);margin-left:5px;letter-spacing:.02em;font-family:var(--sans);font-weight:400;white-space:nowrap;}
+
+/* ---------------- 撤销条 ---------------- */
+.undo-bar{display:flex;align-items:center;gap:10px;margin:-2px 0 12px;padding:7px 10px;border:1px dashed var(--line2);border-radius:2px;background:rgba(18,33,27,.62);font-size:11.5px;color:var(--muted);}
+.undo-bar button{flex:0 0 auto;background:rgba(217,164,65,.10);border:1px solid rgba(217,164,65,.5);color:var(--gold2);font-size:11.5px;padding:3px 10px;border-radius:11px;cursor:pointer;letter-spacing:.03em;transition:all .13s;}
+.undo-bar button:hover{background:rgba(217,164,65,.22);}
+.undo-bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="brand">
+      <div class="brand-title">泽国长卷</div>
+      <div class="brand-sub">长江中下游 · 万年水土经营</div>
+    </div>
+    <div class="era-block">
+      <div class="era-year" id="hudYear">公元前 8050 年</div>
+      <div class="era-sub" id="hudEra">距今 10,000 年 · 稻作萌芽</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>人口</span><b id="hudPop">—</b></div>
+      <div class="stat"><span>余粮</span><b id="hudFood">—</b></div>
+      <div class="stat"><span>治理力</span><b id="hudGp">—</b></div>
+      <div class="stat"><span>调查</span><b id="hudSurvey">—</b></div>
+    </div>
+    <div class="hud-actions">
+      <button class="ghost" id="btnHelp">玩法</button>
+      <button class="ghost" id="btnRestart">重开</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <section id="mapWrap">
+      <canvas id="map"></canvas>
+      <div id="layerBar"></div>
+      <div id="legend"></div>
+      <div id="tip"></div>
+      <div id="toast"></div>
+    </section>
+    <aside id="side"></aside>
+  </main>
+
+  <footer id="ticker">
+    <span class="tick-label">史录</span>
+    <span id="warn"></span>
+    <span id="tickText">—</span>
+    <button id="btnEnd">演进 · 下一时代 →</button>
+  </footer>
+</div>
+
+<div id="modalRoot"></div>
+<div id="start"></div>
+
+<script>
+/* =========================================================================
+ * 泽国长卷 · 核心模拟 (sim.js)
+ * 长江中下游长时段人—水反馈经营模拟：距今 10,000 年 → 公元 1500 年
+ * 纯逻辑，无 DOM 依赖，可在 Node 中独立测试。
+ * ========================================================================= */
+(function (root) {
+  'use strict';
+
+  // ------------------------------------------------------------------ 基本常量
+  const ROWS = 9, COLS = 13, SIZE = 34;
+  const HEXW = Math.sqrt(3) * SIZE;       // 58.89 px
+  const ROWSTEP = 1.5 * SIZE;             // 51 px
+  const POP_NEED = 0.12;                  // 每万人每回合口粮
+  const GMAX = 0.11;                      // 百年增长系数
+  const FLOOD_AMP_K = 0.04;               // 每单位蓄洪损失抬升洪水的系数
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const clamp01 = v => clamp(v, 0, 1);
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  function hash(r, c, salt) {
+    const x = Math.sin(r * 127.1 + c * 311.7 + (salt || 0) * 74.7) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    const f = function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    f.getState = () => a >>> 0;
+    f.setState = v => { a = v >>> 0; };
+    return f;
+  }
+
+  // ------------------------------------------------------------------ 地图数据
+  const TERR = [
+    'MMHHHPPHHHMMM',
+    'MHHPPPPPPHHMM',
+    'MHPPPPPPPPHHM',
+    'HPPPPPPPPPPHM',
+    'PPPPPPPPPPPPE',
+    'DDDDPPPPPDDPE',
+    'DWWDDPDWWDWWP',
+    'HWWWHHHWWDWWH',
+    'MHHHHMHHHHMMM'
+  ];
+
+  const RIVER_PATH = [[4, 0], [4, 1], [4, 2], [4, 3], [4, 4], [5, 4], [5, 5], [5, 6], [5, 7], [5, 8], [5, 9], [5, 10], [5, 11], [5, 12]];
+
+  // 装饰性支流（不参与水动力计算）
+  const TRIBUTARIES = {
+    han: [[0, 5], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5]],
+    xiang: [[8, 2], [7, 2]],
+    gan: [[8, 8], [7, 8]],
+    qingyi: [[3, 9], [4, 9]]
+  };
+
+  const LAKE_CELLS = {
+    dongting: { name: '洞庭湖', cells: [[6, 1], [6, 2], [7, 1], [7, 2], [7, 3]], labelAt: [2.35, 7.05] },
+    poyang: { name: '鄱阳湖', cells: [[6, 7], [6, 8], [7, 7], [7, 8]], labelAt: [7.55, 7.0] },
+    taihu: { name: '太湖', cells: [[6, 10], [6, 11], [7, 10], [7, 11]], labelAt: [10.55, 7.02] },
+    chaohu: { name: '巢湖', cells: [[3, 7]], labelAt: [7.0, 3.0] }
+  };
+
+  const REGIONS = [
+    { id: 0, name: '江汉平原', short: '江汉', labelAt: [2.75, 1.35] },
+    { id: 1, name: '洞庭湖平原', short: '洞庭', labelAt: [2.1, 8.1] },
+    { id: 2, name: '鄱阳湖—赣江下游', short: '鄱阳', labelAt: [7.55, 8.1] },
+    { id: 3, name: '皖江—巢湖', short: '皖江', labelAt: [7.7, 1.35] },
+    { id: 4, name: '太湖—长江三角洲', short: '太湖', labelAt: [11.25, 8.05] }
+  ];
+
+  const TERRAIN_NAMES = { M: '山地', H: '丘陵', P: '冲积平原', D: '低洼湖沼地', W: '湖泊湿地', E: '河口三角洲' };
+
+  const USE = {
+    wild: { name: '荒芜', base: 0.03 },
+    wetland: { name: '湖沼湿地', base: 0.22 },
+    forage: { name: '渔猎采集', base: 0.42 },
+    paddy: { name: '水田', base: 1.20 },
+    dry: { name: '旱地', base: 0.76 },
+    polder: { name: '圩田', base: 1.95 }
+  };
+
+  const SUIT = {
+    paddy: { M: 0, H: 0.30, P: 1.0, D: 1.0, W: 0.82, E: 0.86 },
+    dry: { M: 0, H: 0.82, P: 1.0, D: 0.78, W: 0.55, E: 0.72 },
+    polder: { M: 0, H: 0, P: 0.95, D: 1.0, W: 0.92, E: 0.82 },
+    forage: { M: 0.65, H: 0.9, P: 0.55, D: 0.95, W: 0, E: 0.7 }
+  };
+
+  const WLOG_TOL = { paddy: 0.45, dry: 1.0, polder: 0.22, forage: 0.25, wetland: 0.12 };
+  const DROUGHT_TOL = { paddy: 1.0, polder: 0.95, dry: 0.45, forage: 0.18, wetland: 0.05 };
+  const CULT = { paddy: 1, dry: 1, polder: 1, forage: 1 };
+
+  const TRAITS = ['none', 'silt', 'clay', 'peat'];
+  const TRAIT_NAMES = { none: '寻常土性', silt: '古河道淤沙', clay: '黏重低洼', peat: '泥炭洼地' };
+  const TRAIT_DESC = {
+    none: '未见特殊土性。',
+    silt: '古河道淤积的沃土：水田、圩田、旱地岁入 +15%。',
+    clay: '黏土滞水：内涝风险 +20%。',
+    peat: '泥炭保水：干旱损失 −20%。'
+  };
+
+  // ------------------------------------------------------------------ 时代与纪年
+  const TURN_STARTS = [10000, 9500, 9000, 8500, 8000, 7500, 7000, 6500, 6000, 5500, 5000, 4500,
+    4000, 3750, 3500, 3250, 3000, 2750, 2500, 2250, 2000, 1750, 1500, 1250,
+    1000, 900, 800, 700, 600, 500];
+  const END_BP = 450;
+
+  const ERAS = [
+    { id: 0, name: '稻作萌芽', full: '采集渔猎 · 稻作萌芽', base: 4, mult: 0.55 },
+    { id: 1, name: '稻作扩张', full: '稻作扩张 · 聚落初兴', base: 4, mult: 0.72 },
+    { id: 2, name: '筑城与分化', full: '筑城 · 礼仪 · 区域分化', base: 5, mult: 0.86 },
+    { id: 3, name: '青铜与早期国家', full: '青铜 · 城邑 · 早期国家', base: 5, mult: 1.00 },
+    { id: 4, name: '帝国水利', full: '铁器 · 陂塘 · 屯田', base: 6, mult: 1.18 },
+    { id: 5, name: '圩田时代', full: '圩田 · 复种 · 围湖垦殖', base: 8, mult: 1.40 }
+  ];
+
+  function eraOf(bp) {
+    return bp >= 7500 ? 0 : bp >= 5500 ? 1 : bp >= 4000 ? 2 : bp > 2000 ? 3 : bp >= 1000 ? 4 : 5;
+  }
+
+  const TURNS = TURN_STARTS.map((bp, i) => {
+    const end = i + 1 < TURN_STARTS.length ? TURN_STARTS[i + 1] : END_BP;
+    return { idx: i, startBP: bp, endBP: end, span: bp - end, era: eraOf(bp) };
+  });
+
+  function adOf(bp) { return 1950 - bp; }
+  function turnLabel(t) {
+    const T = TURNS[t]; const ad = adOf(T.startBP);
+    return ad >= 1 ? `公元 ${ad} 年` : `公元前 ${1 - ad} 年`;
+  }
+  function yearLine(t) {
+    const T = TURNS[t]; const ad = adOf(T.startBP), adEnd = adOf(T.endBP);
+    const f = x => x >= 1 ? `公元 ${x} 年` : `公元前 ${1 - x} 年`;
+    return `距今 ${T.startBP.toLocaleString('en-US')}—${T.endBP.toLocaleString('en-US')} 年（${f(ad)}—${f(adEnd)}）`;
+  }
+  function bigYear(t) {
+    const bp = TURNS[t].startBP, ad = adOf(bp);
+    return ad >= 1 ? `公元 ${ad} 年` : `公元前 ${1 - ad} 年`;
+  }
+
+  // ------------------------------------------------------------------ 气候序列
+  const FLOOD_PRESS = [0.86, 0.86, 0.84, 0.80, 0.80, 0.76, 0.72, 0.70, 0.68, 0.65, 0.64, 0.66,
+    0.68, 0.70, 0.72, 0.72, 0.74, 0.75, 0.76, 0.78, 0.80, 0.82, 0.85, 0.86,
+    0.90, 0.94, 0.96, 1.00, 1.04, 1.08];
+  const DROUGHT_PRESS = [0.18, 0.18, 0.20, 0.36, 0.22, 0.20, 0.20, 0.20, 0.22, 0.24, 0.26, 0.66,
+    0.34, 0.30, 0.30, 0.32, 0.32, 0.34, 0.34, 0.36, 0.36, 0.38, 0.38, 0.40,
+    0.40, 0.42, 0.42, 0.44, 0.46, 0.48];
+  const WET_PRESS = [1.06, 1.06, 1.02, 0.96, 0.96, 0.92, 0.90, 0.88, 0.86, 0.84, 0.82, 0.82,
+    0.86, 0.86, 0.88, 0.88, 0.90, 0.90, 0.92, 0.92, 0.94, 0.94, 0.96, 0.96,
+    0.98, 1.00, 1.00, 1.02, 1.02, 1.04];
+  const SEA = [0.95, 0.90, 0.82, 0.74, 0.66, 0.58, 0.48, 0.38, 0.28, 0.20, 0.16, 0.15];
+
+  function climate(t) {
+    const fp = FLOOD_PRESS[t], dp = DROUGHT_PRESS[t], wp = WET_PRESS[t];
+    return {
+      floodPress: fp, droughtPress: dp, wetPress: wp,
+      sea: t < SEA.length ? SEA[t] : 0.14,
+      pFlood: clamp(0.12 + 0.32 * (fp - 0.70), 0.05, 0.34),
+      pDrought: clamp(0.04 + 0.20 * dp, 0.03, 0.2)
+    };
+  }
+
+  // ------------------------------------------------------------------ 起源
+  const ORIGINS = [
+    {
+      id: 'rice', name: '稻作先民', tag: '水田为本',
+      desc: '长江中下游最早的一批稻作村落。水田已开、陂塘初凿；深谙水之利，亦知水之患。',
+      bonus: '水田旱损 −12%', mods: { paddyDrought: 0.88, forageBonus: 1.0, dryDrought: 1.0 }, pop: 13
+    },
+    {
+      id: 'forage', name: '渔猎泽民', tag: '泽畔为生',
+      desc: '以湖荡为田园，以舟楫为耒耜。渔捞采集不惧水旱，却难养众多人口。',
+      bonus: '渔猎采集产出 +25%', mods: { paddyDrought: 1.0, forageBonus: 1.25, dryDrought: 1.0 }, pop: 12
+    },
+    {
+      id: 'millet', name: '旱作先民', tag: '岗地为田',
+      desc: '先民在岗地高埠之上种粟栽麻，避开水泽之患；水田尚是稀罕之物。',
+      bonus: '旱地旱损 −22%', mods: { paddyDrought: 1.05, forageBonus: 1.0, dryDrought: 0.78 }, pop: 13
+    }
+  ];
+
+  // ------------------------------------------------------------------ 行动
+  const ACTIONS = {
+    found: { id: 'found', label: '立邑建聚落', cost: 3, group: '聚落', icon: '邑', desc: '在聚落视野之内、辖域之外的荒地上另立新邑（一级）。新邑自成一辖域：周围 1 格可开垦，2 格之内可探明；日后可升格以扩辖域。' },
+    paddy: { id: 'paddy', label: '垦为水田', cost: 2, group: '垦殖', icon: '禾', desc: '引水种稻，岁入最厚。喜水亦畏水：近水才得丰稔，洪涝则损；旱时需陂塘。' },
+    dry: { id: 'dry', label: '垦为旱地', cost: 2, group: '垦殖', icon: '粟', desc: '种粟、麦、麻。耐旱怕涝，宜岗地高处；产出仅为水田之六成。' },
+    forage: { id: 'forage', label: '林泽渔采', cost: 1, group: '垦殖', icon: '渔', desc: '渔猎采集。岁入微薄，却旱涝保收，可作荒年之备。' },
+    polder: { id: 'polder', label: '围圩为田', cost: 4, group: '垦殖', icon: '圩', desc: '筑堤、排水，把湖滨洼地围成圩田（湖田）。岁入远胜寻常水田，但堤防每年失修，须岁修；且每围一圩，流域蓄洪之水便少一分，洪水为之增高。' },
+    dike: { id: 'dike', label: '筑堤 / 加固', cost: 2, group: '水利', icon: '堤', desc: '御洪护田。堤高则洪险递减；无人岁修则逐年颓圮——堤在，田安；堤溃，圩没。' },
+    pond: { id: 'pond', label: '开凿陂塘', cost: 2, group: '水利', icon: '塘', desc: '蓄水抗旱。大降干旱损失，离河湖稍远的水田尤赖此塘。' },
+    settle: { id: 'settle', label: '升格聚落', cost: 2, group: '聚落', icon: '城', desc: '扩建本地聚落一级（最高三级）：辖域与视野各外扩一圈，并每级 +0.35 治理力、本地岁入 +5%。若毁于洪水，则前功尽弃。' },
+    restore: { id: 'restore', label: '退田还湖', cost: 1, group: '垦殖', icon: '泽', desc: '废堤毁堰，还地于水。岁入归零，却恢复蓄洪之量，压低全流域洪势；聚落随之迁离。' }
+  };
+
+  // ------------------------------------------------------------------ 聚落辖域、视野与战争迷雾
+  const SETTLE_RADIUS = [0, 1, 2, 3];     // 聚落等级 → 辖域半径（格）
+  const SIGHT_EXTRA = 1;                   // 视野比辖域多出的一圈
+
+  function hexDistRC(r1, c1, r2, c2) {
+    const x1 = c1 - ((r1 - (r1 & 1)) >> 1), z1 = r1, y1 = -x1 - z1;
+    const x2 = c2 - ((r2 - (r2 & 1)) >> 1), z2 = r2, y2 = -x2 - z2;
+    return Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2), Math.abs(z1 - z2));
+  }
+  function radiusOf(level) { return SETTLE_RADIUS[level] || 0; }
+  function nearestSettle(state, tile) {
+    let best = null, bd = 99;
+    for (const s of state.tiles) {
+      if (s.settle > 0) {
+        const d = hexDistRC(s.r, s.c, tile.r, tile.c);
+        if (d < bd) { bd = d; best = s; }
+      }
+    }
+    return best ? { s: best, d: bd, r: radiusOf(best.settle) } : null;
+  }
+  function isOwned(state, tile) { const n = nearestSettle(state, tile); return !!n && n.d <= n.r; }
+  function isVisible(state, tile) { const n = nearestSettle(state, tile); return !!n && n.d <= n.r + SIGHT_EXTRA; }
+  function ownedIds(state) { const o = new Set(); for (const t of state.tiles) if (isOwned(state, t)) o.add(t.id); return o; }
+  function neighborTiles(state, tile) { return state.tiles.filter(x => hexDistRC(x.r, x.c, tile.r, tile.c) === 1); }
+
+  // ------------------------------------------------------------------ 使能赛局
+  function buildTiles(seed) {
+    const riverPts = RIVER_PATH.map(([r, c]) => ({ x: HEXW * (c + 0.5 * (r & 1)), y: ROWSTEP * r }));
+    const lakeCellMap = {};
+    const lakeXY = [];
+    Object.keys(LAKE_CELLS).forEach(k => {
+      LAKE_CELLS[k].cells.forEach(([r, c]) => lakeXY.push({ x: HEXW * (c + 0.5 * (r & 1)), y: ROWSTEP * r }));
+    });
+
+    const tiles = [];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        let terrain = TERR[r][c];
+        let lakeId = lakeCellMap[r + ',' + c] || null;
+        if (lakeId) terrain = 'W';
+        const x = HEXW * (c + 0.5 * (r & 1)), y = ROWSTEP * r;
+        const base = { M: 88, H: 68, P: 46, D: 24, W: 5, E: 12 }[terrain];
+        const vr = { M: 7, H: 6, P: 7, D: 5, W: 2, E: 3 }[terrain];
+        let elev = base + (hash(r, c, seed + 3) - 0.5) * 2 * vr;
+        if (c >= 11 && terrain !== 'W' && terrain !== 'M') elev -= 4;
+        elev = clamp(elev, 2, 96);
+
+        // 区域
+        let region;
+        if (c >= 10) region = 4;
+        else if (c >= 6) region = r >= 6 ? 2 : 3;
+        else region = r >= 6 ? 1 : 0;
+
+        // 距河
+        let dRiver = Infinity;
+        for (let i = 0; i < riverPts.length - 1; i++) {
+          const a = riverPts[i], b = riverPts[i + 1];
+          const vx = b.x - a.x, vy = b.y - a.y;
+          const L2 = vx * vx + vy * vy || 1;
+          const tt = clamp(((x - a.x) * vx + (y - a.y) * vy) / L2, 0, 1);
+          const dx = x - (a.x + tt * vx), dy = y - (a.y + tt * vy);
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d < dRiver) dRiver = d;
+        }
+        let dLake = Infinity;
+        for (const p of lakeXY) {
+          const d = Math.hypot(x - p.x, y - p.y);
+          if (d < dLake) dLake = d;
+        }
+        const proxRiver = Math.exp(-dRiver / (1.5 * HEXW));
+        const proxLake = lakeId ? 1 : Math.exp(-dLake / (1.22 * HEXW));
+
+        // 隐伏土性（调查后可见）
+        let trait = 'none';
+        if (!lakeId && terrain !== 'M' && terrain !== 'W') {
+          const th = hash(r, c, seed + 11);
+          trait = th < 0.24 ? 'silt' : th < 0.45 ? 'clay' : th < 0.61 ? 'peat' : 'none';
+        }
+
+        const use = terrain === 'W' ? 'wetland' : 'wild';
+        tiles.push({
+          id: tiles.length, r, c, x, y, region, terrain, lakeId, elev: +elev.toFixed(1),
+          proxRiver: +proxRiver.toFixed(3), proxLake: +proxLake.toFixed(3),
+          dRiver, dLake, trait, use,
+          pond: false, dike: 0, settle: 0, breached: false, breachTurn: -1,
+          lastAct: null
+        });
+      }
+    }
+    return tiles;
+  }
+
+  // ------------------------------------------------------------------ 创建
+  function createGame(originId, seed) {
+    seed = (seed === undefined ? 20261228 : seed) >>> 0;
+    const origin = ORIGINS.find(o => o.id === originId) || ORIGINS[0];
+    const tiles = buildTiles(seed);
+    const state = {
+      seed, _rng: mulberry32(seed), _ver: 0,
+      originId: origin.id, turn: 0, ended: false,
+      tiles,
+      regions: REGIONS.map(r => ({ id: r.id, name: r.name, short: r.short, survey: 0 })),
+      pop: origin.pop, gp: 0, gpMax: 0,
+      mods: {
+        paddyDrought: origin.mods.paddyDrought,
+        forageBonus: origin.mods.forageBonus,
+        dryDrought: origin.mods.dryDrought,
+        polderYield: 1.0, storageWeight: 1.0,
+        riceBonus: 0, pondMult: 1, gpBonus: 0, settleDiscount: 0
+      },
+      buffs: { paddyShield: 0, forage: 0, mortShield: 0 },
+      floodReg: [1, 1, 1, 1, 1],
+      lakeExpanded: false,
+      log: [],
+      metrics: {
+        ratioSum: 0, ratioN: 0, popLost: 0, maxPop: origin.pop, famines: 0,
+        breaches: 0, poldersBuilt: 0, restored: 0, floodYears: 0, droughtYears: 0,
+        floodDeaths: 0, famineDeaths: 0, tides: 0
+      },
+      origin
+    };
+
+    // 先民随机择一水滨立邑（出生点随机）
+    // 每个子区各挑出几处「土宜足以养人」的水滨沃土，再随机择一区、择一地
+    const regionCands = REGIONS.map(rg => {
+      const list = tiles.filter(t => t.region === rg.id && (t.terrain === 'P' || t.terrain === 'D') && (t.proxRiver + t.proxLake) >= 0.28)
+        .map(t => {
+          const good = neighborTiles(state, t).filter(n => ['P', 'D', 'E'].includes(n.terrain) && n.use === 'wild');
+          const ys = good.map(n => analyzeTile(state, simulateTile(n, 'paddy')).y).sort((a, b) => b - a);
+          return { t, good: good.length, score: (ys[0] || 0) + (ys[1] || 0) + (ys[2] || 0) };
+        })
+        .filter(x => x.good >= 3)
+        .sort((a, b) => b.score - a.score);
+      return { rg, list };
+    }).filter(x => x.list.length);
+    const rng0 = state._rng;
+    const pickR = regionCands.length ? regionCands[Math.floor(rng0() * regionCands.length)] : { list: [{ t: tiles.find(t => t.terrain === 'P') }] };
+    const top = pickR.list.filter(x => x.score >= pickR.list[0].score * 0.86).slice(0, 8);
+    const spawn = top[Math.floor(rng0() * top.length)].t;
+    spawn.settle = 1;
+    if (spawn.use === 'wild') spawn.use = 'forage';
+    state.spawnId = spawn.id;
+
+    // 起始开发：只在邑郊第一圈（辖域）之内
+    const ring = neighborTiles(state, spawn).filter(t => t.use === 'wild' && t.terrain !== 'M' && t.terrain !== 'W');
+    const byWater = (a, b) => (b.proxRiver + b.proxLake) - (a.proxRiver + a.proxLake);
+    if (origin.id === 'rice') {
+      ring.slice().sort(byWater).slice(0, 3).forEach((t, i) => { t.use = 'paddy'; if (i === 0) t.pond = true; });
+      ring.filter(t => t.use === 'wild').forEach(t => { t.use = 'forage'; });
+    } else if (origin.id === 'forage') {
+      ring.slice().sort((a, b) => b.proxLake - a.proxLake).slice(0, 3).forEach(t => { t.use = 'forage'; });
+      const rest = ring.filter(t => t.use === 'wild').sort(byWater);
+      rest.slice(0, 2).forEach((t, i) => { t.use = 'paddy'; if (i === 0) t.pond = true; });
+      rest.slice(2).forEach(t => { t.use = 'forage'; });
+    } else {
+      ring.slice().sort((a, b) => b.elev - a.elev).slice(0, 3).forEach(t => { t.use = 'dry'; });
+      const rest = ring.filter(t => t.use === 'wild').sort(byWater);
+      rest.slice(0, 2).forEach((t, i) => { t.use = 'paddy'; if (i === 0) t.pond = true; });
+    }
+
+    // 果腹之垫：若开局岁入不足口粮的 1.08 倍，再把邑郊余下的荒地垦作水田 / 渔采
+    let supply0 = 0;
+    for (const t of tiles) if (isOwned(state, t)) supply0 += analyzeTile(state, t).y;
+    const rest = ring.filter(t => t.use === 'wild').sort(byWater);
+    for (const t of rest) {
+      if (supply0 >= state.pop * POP_NEED * 1.08) break;
+      if (t.terrain === 'P' || t.terrain === 'D') t.use = 'paddy'; else t.use = 'forage';
+      supply0 = 0;
+      for (const x of tiles) if (isOwned(state, x)) supply0 += analyzeTile(state, x).y;
+    }
+    // 若土地实在瘠薄（如湖滨洼地），先民户数相应少些，以保证开局不至断炊
+    supply0 = 0;
+    for (const t of tiles) if (isOwned(state, t)) supply0 += analyzeTile(state, t).y;
+    const need0 = state.pop * POP_NEED;
+    if (supply0 < need0 * 1.05) {
+      state.pop = Math.max(8, +(supply0 / POP_NEED / 1.05).toFixed(1));
+      state.metrics.maxPop = state.pop;
+    }
+    state.gpMax = gpMaxOf(state);
+    state.gp = state.gpMax;
+    state._ver++;
+    state.log.push({ turn: 0, kind: 'info', text: `开卷：${origin.name}立邑于${REGIONS[spawn.region].name}·${TERRAIN_NAMES[spawn.terrain]}，四野犹在云雾之中。` });
+    return state;
+  }
+
+  function bump(state) { state._ver = (state._ver || 0) + 1; }
+
+  // ------------------------------------------------------------------ 派生计算
+  function storageOf(state) {
+    let s = 0;
+    for (const t of state.tiles) {
+      if (t.use === 'polder') s += t.terrain === 'W' ? 1.0 : t.terrain === 'D' ? 0.7 : 0.3;
+      else if (t.terrain === 'W' && t.use !== 'wetland') s += 0.5;
+    }
+    return s;
+  }
+
+  function turnIdx(state) { return Math.min(state.turn, TURNS.length - 1); }
+
+  function ctxOf(state) {
+    if (state._ctx && state._ctxVer === state._ver) return state._ctx;
+    const storage = storageOf(state);
+    const ti = turnIdx(state);
+    const ctx = {
+      storage,
+      floodAmp: 1 + FLOOD_AMP_K * storage * state.mods.storageWeight,
+      clim: climate(ti),
+      era: ERAS[eraOf(TURN_STARTS[ti])]
+    };
+    state._ctx = ctx; state._ctxVer = state._ver;
+    return ctx;
+  }
+
+  function analyzeTile(state, tile) {
+    const ctx = ctxOf(state);
+    const clim = ctx.clim, era = ctx.era;
+    const use = tile.use;
+    if (use === 'wild') {
+      const y = USE.wild.base * era.mult;
+      return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: Math.max(tile.proxRiver, tile.proxLake), mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
+    }
+    if (use === 'wetland') {
+      const tMul = tile.terrain === 'W' ? 1 : tile.terrain === 'D' ? 0.78 : tile.terrain === 'E' ? 0.6 : 0.5;
+      const y = USE.wetland.base * Math.pow(era.mult, 0.7) * tMul * (state.mods.forageBonus > 1 ? 1.05 : 1);
+      return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: 1, mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
+    }
+
+    const low = clamp01((100 - tile.elev) / 100);
+    const proxR = tile.proxRiver, proxL = tile.proxLake;
+    const pond = tile.pond ? 1 : 0;
+    const waBase = Math.min(1, Math.max(proxR, proxL));
+    const dike = clamp01(tile.dike / 100);
+
+    let suit = (SUIT[use] && SUIT[use][tile.terrain]) || 0;
+    if (use === 'paddy') {
+      const waP = Math.min(1, waBase + (pond ? 0.2 : 0));
+      if (waP < 0.45) suit *= 0.55 + 0.45 * (waP / 0.45);
+    }
+
+    let pot = USE[use].base * suit * era.mult * (1 + 0.05 * tile.settle);
+    if (use === 'polder') pot *= state.mods.polderYield;
+    if (use === 'paddy' || use === 'polder') pot *= 1 + (state.mods.riceBonus || 0);
+    if (use === 'forage') pot *= state.mods.forageBonus * (state.buffs.forage > 0 ? 1.3 : 1);
+
+    let yMul = 1;
+    if ((use === 'paddy' || use === 'polder' || use === 'dry') && tile.trait === 'silt') yMul = 1.15;
+
+    // 洪：河道漫溢 + 湖泊高水 + 海潮
+    const freg = state.floodReg[tile.region];
+    let hRiver = proxR * (0.10 + 0.46 * low) * clim.floodPress * ctx.floodAmp * freg;
+    const coast = clamp01((tile.c - 9) / 3);
+    hRiver += coast * clim.sea * 0.38 * low * freg;
+    const mit = 0.8 * dike;
+    const hR = clamp01(hRiver * (1 - mit));
+
+    // 涝：低地滞水
+    let hW0 = (0.55 * proxL + 0.12) * low * clim.wetPress * ((tile.terrain === 'D' || tile.terrain === 'W') ? 1.12 : 1.0);
+    if (tile.trait === 'clay') hW0 *= 1.2;
+    const tolW = (use === 'polder' && tile.dike < 30) ? 0.8 : WLOG_TOL[use];
+    const hW = hW0 * tolW;
+
+    // 旱
+    let hD0 = clim.droughtPress * clamp(0.62 - 0.50 * waBase - 0.30 * (state.mods.pondMult || 1) * pond, 0.06, 0.65);
+    if (tile.trait === 'peat') hD0 *= 0.8;
+    let tolD = DROUGHT_TOL[use];
+    if (use === 'paddy') tolD *= state.mods.paddyDrought * (state.buffs.paddyShield > 0 ? 0.5 : 1);
+    if (use === 'dry') tolD *= state.mods.dryDrought * (state.buffs.paddyShield > 0 ? 0.5 : 1);
+    const hD = hD0 * tolD;
+
+    let h = clamp01(hR + hW + hD);
+    if (use === 'polder' && (tile.breached || tile.dike <= 0)) h = Math.max(h, 0.86);
+    if (use === 'paddy' && tile.terrain === 'W' && tile.dike <= 0) h = Math.max(h, 0.35);
+
+    const potF = pot * yMul;
+    const y = potF * (1 - h);
+    return { y, pot: potF, h, hR, hW, hD, wa: waBase, mit, storage: ctx.storage, floodAmp: ctx.floodAmp };
+  }
+
+  function simulateTile(tile, id) {
+    const t = Object.assign({}, tile);
+    switch (id) {
+      case 'found': t.settle = 1; if (t.use === 'wild') t.use = 'forage'; break;
+      case 'paddy': t.use = 'paddy'; t.breached = false; break;
+      case 'dry': t.use = 'dry'; t.breached = false; break;
+      case 'forage': t.use = 'forage'; break;
+      case 'polder': t.use = 'polder'; t.dike = Math.max(t.dike, 50); t.breached = false; break;
+      case 'dike': if (tile.breached) { t.dike = 45; t.breached = false; } else t.dike = Math.min(100, t.dike === 0 ? 55 : t.dike + 50); break;
+      case 'pond': t.pond = true; break;
+      case 'settle': t.settle = Math.min(3, t.settle + 1); break;
+      case 'restore': t.use = 'wetland'; t.dike = 0; t.pond = false; t.breached = false; break;
+    }
+    return t;
+  }
+
+  function previewAct(state, tile, id) { return analyzeTile(state, simulateTile(tile, id)); }
+
+  function costOf(state, id) {
+    const A = ACTIONS[id]; if (!A) return 0;
+    let c = A.cost;
+    if (id === 'found') c = Math.max(1, c - (state.mods.settleDiscount || 0));
+    if (id === 'settle') c = Math.max(1, c - (state.mods.settleDiscount || 0));
+    return c;
+  }
+
+  function surveySum(state) { return state.regions.reduce((s, r) => s + r.survey, 0); }
+  function settleSum(state) { return state.tiles.reduce((s, t) => s + t.settle, 0); }
+  function gpMaxOf(state) {
+    const era = ERAS[eraOf(TURN_STARTS[Math.min(state.turn, TURNS.length - 1)])];
+    return Math.floor(era.base + (state.mods.gpBonus || 0) + 0.35 * settleSum(state) + 0.2 * surveySum(state) + 0.4);
+  }
+  function regionStats(state) {
+    const out = REGIONS.map(r => ({ id: r.id, name: r.name, short: r.short, tiles: 0, owned: 0, farmed: 0, yield: 0, pop: 0, dikes: 0, dikeCond: 0, survey: state.regions[r.id].survey, settled: false }));
+    for (const s of state.tiles) if (s.settle > 0) out[s.region].settled = true;
+    let total = 0;
+    for (const t of state.tiles) {
+      if (!isOwned(state, t)) continue;
+      const o = out[t.region];
+      o.owned++;
+      if (CULT[t.use]) o.farmed++;
+      const a = analyzeTile(state, t);
+      o.yield += a.y; total += a.y;
+      if (t.dike > 0) { o.dikes++; o.dikeCond += t.dike; }
+    }
+    out.forEach(o => {
+      o.tiles = state.tiles.filter(t => t.region === o.id).length;
+      o.pop = total > 0 ? state.pop * o.yield / total : (o.settled ? state.pop / 5 : 0);
+      o.dikeCond = o.dikes ? o.dikeCond / o.dikes : 0;
+    });
+    return out;
+  }
+
+  // ------------------------------------------------------------------ 行动可用性
+  function canAct(state, tile, id) {
+    if (!tile) return { ok: false, reason: '未选中地片' };
+    if (state.ended) return { ok: false, reason: '长卷已终' };
+    const A = ACTIONS[id];
+    if (!A) return { ok: false, reason: '未知行动' };
+    const era = ERAS[eraOf(TURN_STARTS[Math.min(state.turn, TURNS.length - 1)])];
+    const use = tile.use, terr = tile.terrain;
+    let ok = true, reason = '';
+    const need = (cond, msg) => { if (!cond && ok) { ok = false; reason = msg; } };
+
+    // 开垦与营造之权，只在聚落辖域之内；唯一例外是「立邑」
+    if (id !== 'found') need(isOwned(state, tile), '此处不在聚落辖域之内：可在视野内的荒地上「立邑」，或将附近聚落「升格」以扩辖域');
+
+    switch (id) {
+      case 'found':
+        need(use === 'wild' || use === 'forage', '只宜在荒地或渔采之地上立邑');
+        need(terr !== 'M' && terr !== 'W', '山地与湖荡不可立邑');
+        need(isVisible(state, tile), '云雾未开，不可立邑');
+        need(!isOwned(state, tile), '此处已在聚落辖域之内，无须另立新邑');
+        break;
+      case 'paddy':
+        need(use !== 'paddy', '已是水田');
+        need(use !== 'polder', '圩田欲改水田，须先退田还湖');
+        need(terr !== 'M', '山地不可开垦');
+        need(use !== 'wetland' || terr === 'W', '水面不可直接种稻');
+        break;
+      case 'dry':
+        need(use !== 'dry', '已是旱地');
+        need(use !== 'polder', '圩田不宜改为旱地');
+        need(['P', 'H', 'D', 'E'].includes(terr), '旱地只宜于平原、丘陵与高埠');
+        need(use !== 'wetland', '湿地不可直接垦作旱地');
+        break;
+      case 'forage':
+        need(['wild', 'paddy', 'dry'].includes(use), use === 'polder' ? '圩田若弃耕，请用「退田还湖」' : '此处已是渔采或水面');
+        break;
+      case 'polder':
+        need(era.id >= 4, `圩田之法尚未成熟（进入「帝国水利」后解锁）`);
+        need(use !== 'polder', '已是圩田');
+        need(['P', 'D', 'W', 'E'].includes(terr), '圩田只宜于湖滨低地、平原与洲渚');
+        need(tile.proxRiver + tile.proxLake > 0.18 || terr === 'D', '需临水低地才能围圩');
+        break;
+      case 'dike':
+        need(terr !== 'M' && terr !== 'H', '山地丘陵无须筑堤');
+        need(!(terr === 'W' && use === 'wetland'), '湖荡水面无从筑堤');
+        need(tile.proxRiver + tile.proxLake > 0.16 || tile.elev < 50, '此处地势高亢，无洪水之虞');
+        need(tile.dike < 99.5, '堤防已固若金汤');
+        break;
+      case 'pond':
+        need(['paddy', 'dry', 'polder'].includes(use), '陂塘须依托田亩而凿');
+        need(!tile.pond, '此处已有陂塘');
+        need(terr !== 'M', '山地不可凿塘');
+        break;
+      case 'settle':
+        need(tile.settle > 0, '此处尚无聚落，请先「立邑建聚落」');
+        need(tile.settle < 3, '聚落已至城邑之制（最高三级）');
+        break;
+      case 'restore':
+        need(tile.settle === 0, '聚落所在之地不可还湖');
+        need(CULT[use] === 1, '此处本非田亩');
+        need(terr === 'W' || terr === 'D' || (terr === 'P' && tile.elev < 40) || terr === 'E', '此处非低洼水滨，无需还湖');
+        break;
+      default: ok = false; reason = '未知行动';
+    }
+    if (ok && state.gp < costOf(state, id)) { ok = false; reason = `治理力不足（需 ${costOf(state, id)}）`; }
+    return { ok, reason };
+  }
+
+  function tileLabel(tile) {
+    return `${REGIONS[tile.region].short}·${TERRAIN_NAMES[tile.terrain]}`;
+  }
+
+  function pushLog(state, kind, text) {
+    state.log.push({ turn: state.turn, kind, text });
+    if (state.log.length > 200) state.log.splice(0, state.log.length - 200);
+  }
+
+  // ------------------------------------------------------------------ 执行行动
+  function act(state, tile, id) {
+    const chk = canAct(state, tile, id);
+    if (!chk.ok) return { ok: false, msg: chk.reason };
+    state.gp -= costOf(state, id);
+    let msg = '';
+    const label = tileLabel(tile);
+    switch (id) {
+      case 'found':
+        tile.settle = 1;
+        if (tile.use === 'wild') tile.use = 'forage';
+        msg = `${label}立邑建聚落（一级）：辖域及于四周一格，视野及于两格。`;
+        break;
+      case 'paddy':
+        tile.use = 'paddy'; tile.breached = false;
+        msg = `${label}垦为水田。`;
+        break;
+      case 'dry':
+        tile.use = 'dry'; tile.breached = false;
+        msg = `${label}垦为旱地。`;
+        break;
+      case 'forage':
+        tile.use = 'forage';
+        msg = `${label}转为林泽渔采。`;
+        break;
+      case 'polder':
+        tile.use = 'polder'; tile.dike = Math.max(tile.dike, 50); tile.breached = false; tile.breachTurn = -1;
+        state.metrics.poldersBuilt++;
+        msg = `${label}围圩成田，堤成五十。蓄洪之水为之减少。`;
+        break;
+      case 'dike':
+        if (tile.breached) {
+          tile.dike = 45; tile.breached = false; tile.breachTurn = -1;
+          msg = `${label}堵口复堤，圩田重光。`;
+        } else {
+          tile.dike = Math.min(100, tile.dike === 0 ? 55 : tile.dike + 50);
+          msg = `${label}堤防加固至 ${Math.round(tile.dike)}。`;
+        }
+        break;
+      case 'pond':
+        tile.pond = true;
+        msg = `${label}凿成陂塘，旱有所恃。`;
+        break;
+      case 'settle':
+        tile.settle = Math.min(3, tile.settle + 1);
+        msg = `${label}聚落升格至 ${tile.settle} 级：辖域与视野各外扩一圈。`;
+        break;
+      case 'restore':
+        tile.use = 'wetland'; tile.dike = 0; tile.pond = false; tile.breached = false;
+        state.metrics.restored++;
+        msg = `${label}退田还湖，复为芦荡；蓄洪之量稍复。`;
+        break;
+    }
+    tile.lastAct = { id, turn: state.turn };
+    pushLog(state, 'act', msg);
+    bump(state);
+    return { ok: true, msg };
+  }
+
+  // ------------------------------------------------------------------ 区域行动
+  const REGION_ACTIONS = {
+    maintain: { id: 'maintain', label: '岁修', cost: 2, desc: '疏浚沟洫、培土固堤：本区所有堤防 / 圩堤 +26，并堵复决口。' },
+    survey: { id: 'survey', label: '考古调查', cost: 1, desc: '普查与钻探：揭示本区隐伏土性，减缓堤防失修（一级 −18%），并增益「文录」终评。只耗 1 力，余力即可为之。' }
+  };
+
+  function canRegionAct(state, regId, id) {
+    if (state.ended) return { ok: false, reason: '长卷已终' };
+    const A = REGION_ACTIONS[id];
+    if (!A) return { ok: false, reason: '未知事务' };
+    const reg = state.regions[regId];
+    if (id === 'maintain') {
+      const any = state.tiles.some(t => t.region === regId && (t.dike > 0 || t.breached));
+      if (!any) return { ok: false, reason: '本区尚无堤防圩堰可修' };
+      if (state.gp < A.cost) return { ok: false, reason: `治理力不足（需 ${A.cost}）` };
+      return { ok: true, reason: '' };
+    }
+    if (id === 'survey') {
+      if (!state.tiles.some(t => t.region === regId && t.settle > 0)) return { ok: false, reason: '本区尚无聚落，无从开展调查' };
+      if (reg.survey >= 2) return { ok: false, reason: '本区已精查完毕' };
+      if (state.gp < A.cost) return { ok: false, reason: `治理力不足（需 ${A.cost}）` };
+      return { ok: true, reason: '' };
+    }
+    return { ok: false, reason: '未知事务' };
+  }
+
+  function regionAct(state, regId, id) {
+    const chk = canRegionAct(state, regId, id);
+    if (!chk.ok) return { ok: false, msg: chk.reason };
+    const reg = state.regions[regId];
+    state.gp -= REGION_ACTIONS[id].cost;
+    let msg = '';
+    if (id === 'maintain') {
+      let n = 0;
+      for (const t of state.tiles) {
+        if (t.region !== regId) continue;
+        if (t.breached) { t.dike = Math.max(t.dike, 42); t.breached = false; t.breachTurn = -1; n++; }
+        else if (t.dike > 0) { t.dike = Math.min(100, t.dike + 26); n++; }
+      }
+      msg = `${reg.name}岁修：${n} 处堤堰加固。`;
+    } else {
+      reg.survey++;
+      msg = `${reg.name}：考古调查至 ${'ⅠⅡ'.charAt(reg.survey - 1)} 级，隐伏土性渐明。`;
+    }
+    pushLog(state, 'act', msg);
+    bump(state);
+    return { ok: true, msg };
+  }
+
+  // ------------------------------------------------------------------ 史事（定点事件）
+  const SCRIPTED = {
+    3: {
+      id: 'ev8200', turn: 3, kicker: '距今约 8,200 年 · 凉旱之世',
+      title: '季风转弱',
+      body: '季风退缩，长江中下游进入一段持续数百年的凉干气候。湖荡水浅，稻田易涸；山林之中，果实与鸟兽亦随气候变化而迁徙。村社当如何熬过这场寒旱？',
+      options: [
+        { label: '固守水乡，蓄水保稻', effect: '未来 2 回合水田旱损 −50%', msg: '村社疏浚沟渠、蓄水保稻。', apply(s) { s.buffs.paddyShield = Math.max(s.buffs.paddyShield, 2); } },
+        { label: '广收山林，渔采为备', effect: '未来 2 回合渔猎采集产出 +30%', msg: '村社扩大渔采范围，以备荒年。', apply(s) { s.buffs.forage = Math.max(s.buffs.forage, 2); } }
+      ]
+    },
+    11: {
+      id: 'ev4200', turn: 11, kicker: '距今约 4,200 年 · 大旱之世',
+      title: '旱魃与城邑的黄昏',
+      body: '延续数百年的干旱席卷流域。曾经筑城立邦的古国在洪水与旱魃的交替中动摇，良渚式的玉琮沉入泥土。今年的旱情将格外酷烈——是全力保稻，还是散粮留人？',
+      options: [
+        { label: '凿塘汲水，全力保稻', effect: '本回合水田旱损 −45%，渔采产出 +15%', msg: '族人凿井汲水，力保稻田。', apply(s) { s.buffs.paddyShield = Math.max(s.buffs.paddyShield, 1); s.buffs.forage = Math.max(s.buffs.forage, 1); } },
+        { label: '散粟赈饥，留人存社', effect: '本回合人口损失 −50%，未来 2 回合渔采产出 +30%', msg: '首领开窖散粟，流民得以存活。', apply(s) { s.buffs.mortShield = Math.max(s.buffs.mortShield, 1); s.buffs.forage = Math.max(s.buffs.forage, 2); } }
+      ]
+    },
+    15: {
+      id: 'evbronze', turn: 15, kicker: '距今约 3,250 年 · 青铜与城邑',
+      title: '铸鼎之外',
+      body: '青铜礼器照亮了祭坛，夯土城垣也在鼓声中隆起。铜可铸鼎，却难铸犁；真正改变田畴的，是筑城聚民以聚人力，还是深耕易耨以尽地力？',
+      options: [
+        { label: '筑城郭以聚民', effect: '聚落营造每级再减 1 治理力（最低 1 力）', msg: '版筑之声四起，邑落渐成。', apply(s) { s.mods.settleDiscount = 1; } },
+        { label: '深耕易耨，精于稻作', effect: '水田与圩田岁入永久 +6%', msg: '农人深耕熟粪，稻作之法益精。', apply(s) { s.mods.riceBonus += 0.06; } }
+      ]
+    },
+    20: {
+      id: 'evempire', turn: 20, kicker: '距今约 2,000 年 · 帝国水利',
+      title: '铁器、陂塘与屯田',
+      body: '铁农具与牛耕渐行于江淮之间，国家编户齐民，劝农之令下达乡里。官府的力气，是花在沟洫陂塘之上，还是先用来把百姓编成户籍？',
+      options: [
+        { label: '修陂塘，广灌溉', effect: '陂塘抗旱之力 +40%（每座陂塘减免更多旱损）', msg: '郡县督修陂塘，蓄水之利遍及田塍。', apply(s) { s.mods.pondMult *= 1.4; } },
+        { label: '置屯田，设农官', effect: '治理力永久 +1 / 幕', msg: '农都尉巡行阡陌，垦田之政有条不紊。', apply(s) { s.mods.gpBonus += 1; } }
+      ]
+    },
+    24: {
+      id: 'evpolder', turn: 24, kicker: '公元 950 年 · 圩田时代',
+      title: '人与水的抉择',
+      body: '人口日繁，太湖与湖滨的浅水洼地成了新的粮仓。筑堤围田，可向湖要地；可每围一圩，洪水便少一处去处。是蓄泄兼筹、留泽分洪，还是尽地力、广圩田？',
+      options: [
+        { label: '蓄泄兼筹，留泽分洪', effect: '圩田导致的洪水放大 −25%；「退田还湖」更见其效', msg: '朝廷诏令：围田不得尽占湖荡，留出泊湾以分洪水。', apply(s) { s.mods.storageWeight *= 0.75; } },
+        { label: '尽地力，广圩田', effect: '圩田岁入 +10%', msg: '州县劝农：凡湖滨浅渚，皆可筑圩成田。', apply(s) { s.mods.polderYield *= 1.10; } }
+      ]
+    },
+    27: {
+      id: 'evjing', turn: 27, kicker: '公元 1250 年 · 荆江壅水',
+      title: '舍南保北？',
+      body: '江汉平原圩垸连片，北岸堤防日高一日；南岸洞庭湖滨亦成沃壤。若继续加固北堤，江水南趋之势既成，堤内可保无虞，南岸湖滨恐成泽国；若禁筑北堤，则北地时遭漫溢，而南境得为蓄洪之区。',
+      options: [
+        {
+          label: '舍南保北', effect: '江汉洪险 ×0.55；洞庭洪险 ×1.55，湖水上涨，吞没洞庭 2 块低地',
+          msg: '北岸大堤合龙，江水南趋，洞庭湖面为之扩张。', apply(s) {
+            s.floodReg[0] *= 0.55; s.floodReg[1] *= 1.55; s.lakeExpanded = true;
+            expandDongting(s);
+          }
+        },
+        { label: '江湖两利', effect: '不筑北堤：江汉洪险 ×1.15，洞庭洪险 ×0.95', msg: '朝廷禁筑北堤，留南境为壑泽，江湖两利。', apply(s) { s.floodReg[0] *= 1.15; s.floodReg[1] *= 0.95; } }
+      ]
+    }
+  };
+
+  function expandDongting(state) {
+    // 洞庭湖滨最低的 2 块 D 类低地没入湖中（不动已有聚落与圩田所在格？——洪水无情，一并没入）
+    const cands = state.tiles.filter(t => t.region === 1 && t.terrain === 'D' && t.use !== 'wetland')
+      .sort((a, b) => a.elev - b.elev).slice(0, 2);
+    for (const t of cands) {
+      t.terrain = 'W';
+      t.elev = Math.min(t.elev, 6);
+      const hadS = t.settle;
+      t.use = 'wetland'; t.dike = 0; t.pond = false; t.breached = false; t.settle = 0; t.lakeId = 'dongting';
+      t.proxLake = 1; t.expanded = true;
+      pushLog(state, 'bad', `${tileLabel(t)}没入湖水，复成泽国。${hadS ? '聚落随波而逝。' : ''}`);
+    }
+    bump(state);
+  }
+
+  function eventForTurn(t) { return SCRIPTED[t] || null; }
+  function applyEvent(state, evId, optIdx) {
+    const ev = Object.values(SCRIPTED).find(e => e.id === evId);
+    if (!ev) return { ok: false, msg: '无此史事' };
+    const opt = ev.options[optIdx];
+    if (!opt) return { ok: false, msg: '无此选择' };
+    opt.apply(state);
+    pushLog(state, 'event', `${ev.title} · ${opt.label}：${opt.msg}`);
+    bump(state);
+    state.gpMax = gpMaxOf(state);
+    return { ok: true, msg: opt.msg, effect: opt.effect };
+  }
+
+  // ------------------------------------------------------------------ 回合结算
+  function weightedPick(rnd, w) {
+    let s = 0; for (const x of w) s += x;
+    let r = rnd() * s;
+    for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return i; }
+    return w.length - 1;
+  }
+
+  function endTurn(state) {
+    if (state.ended) return null;
+    const t = state.turn, meta = TURNS[t], clim = climate(t), era = ERAS[meta.era];
+    const rnd = state._rng;
+    const m = state.metrics;
+    const report = {
+      turn: t, meta, eraName: era.name, events: [], notes: [], flash: [], ended: false,
+      popBefore: state.pop
+    };
+
+    // 1. 基准产出与区域人口份额（只计聚落辖域之内的地片）
+    const ownedSet = ownedIds(state);
+    const ownedTiles = state.tiles.filter(x => ownedSet.has(x.id));
+    const yields = new Map();
+    const regYield = [0, 0, 0, 0, 0];
+    for (const tile of ownedTiles) {
+      const a = analyzeTile(state, tile);
+      yields.set(tile.id, a.y);
+      regYield[tile.region] += a.y;
+    }
+    const totalY = regYield.reduce((s, v) => s + v, 0) || 1;
+    const share = regYield.map(v => v / totalY);
+    const regPop = share.map(s => state.pop * s);
+    const harv = new Map(yields);
+
+    let deaths = 0;
+
+    // 2. 洪水（同幕若已发洪水，则不再叠加旱灾；只冲本邑辖域内的地片）
+    let hadFlood = false;
+    const floodW = REGIONS.map((rg, i) => ownedTiles.filter(x => x.region === i && x.terrain !== 'M' && x.terrain !== 'H').length);
+    const anyFloodable = floodW.reduce((a, b) => a + b, 0);
+    if (anyFloodable > 0 && rnd() < clim.pFlood) {
+      hadFlood = true;
+      const reg = weightedPick(rnd, floodW);
+      const sev = 0.55 + 0.45 * rnd() + 0.25 * Math.max(0, clim.floodPress - 0.8);
+      const amp = 1 + FLOOD_AMP_K * ctxOf(state).storage * state.mods.storageWeight;
+      let damaged = 0, breach = 0, settleLost = 0, d = 0, maxImpact = 0;
+      const notes = [];
+      for (const tile of ownedTiles) {
+        if (tile.region !== reg || tile.terrain === 'M' || tile.terrain === 'H') continue;
+        const low = clamp01((100 - tile.elev) / 100);
+        const coast = clamp01((tile.c - 9) / 3);
+        const expo = clamp01(tile.proxRiver * (0.30 + 0.70 * low) + 0.45 * tile.proxLake * low + 0.30 * low + coast * clim.sea * 0.5);
+        const rawImpact = expo * sev * amp * state.floodReg[reg];
+        if (rawImpact < 0.16) continue;
+        const mit = 0.8 * clamp01(tile.dike / 100);
+        const doomed = tile.use === 'polder' && (tile.breached || tile.dike <= 0);
+        const impact = doomed ? rawImpact : rawImpact * (1 - mit);
+        if (CULT[tile.use] && impact >= 0.16) {
+          harv.set(tile.id, (harv.get(tile.id) || 0) * Math.max(0.15, 1 - impact * 1.05));
+          damaged++;
+          maxImpact = Math.max(maxImpact, impact);
+          d += regPop[reg] * impact * 0.06 * (state.buffs.mortShield > 0 ? 0.5 : 1);
+          report.flash.push({ id: tile.id, k: Math.min(1, impact * 1.3), kind: 'flood' });
+        }
+        if (tile.dike > 0) tile.dike = Math.max(0, tile.dike - rawImpact * 26);
+        if (tile.use === 'polder' && !tile.breached && tile.dike <= 15) {
+          tile.dike = 0; tile.breached = true; tile.breachTurn = t; breach++;
+          notes.push(`${tileLabel(tile)}堤溃决口，圩田尽没！`);
+        }
+        if (tile.settle > 0 && impact > 0.42 && rnd() < 0.35) {
+          tile.settle--; settleLost++;
+          notes.push(`${tileLabel(tile)}聚落毁于洪水，降为 ${tile.settle} 级。`);
+          report.flash.push({ id: tile.id, k: 1, kind: 'settle' });
+          pushLog(state, 'bad', `${turnLabel(t)}｜${tileLabel(tile)}聚落毁于洪水，降为 ${tile.settle} 级。`);
+        }
+      }
+      if (damaged > 0 || breach > 0) {
+        d = Math.min(d, regPop[reg] * 0.22);
+        deaths += d; m.floodDeaths += d;
+        if (breach > 0) m.breaches += breach;
+        m.floodYears++;
+        report.events.push({
+          type: 'flood', region: reg, sev, damaged, breach, settleLost, deaths: d, notes,
+          text: `洪水漫溢 ${REGIONS[reg].name}：${damaged} 处田亩被淹${breach ? `，${breach} 处圩堤决口` : ''}${settleLost ? `，${settleLost} 处聚落受损` : ''}；人口 −${d.toFixed(1)} 万。`
+        });
+      } else {
+        report.events.push({ type: 'flood', region: reg, sev, damaged: 0, text: `${REGIONS[reg].name}汛情汹涌，所幸田庐无虞。` });
+      }
+    }
+
+    // 3. 干旱
+    if (!hadFlood && ownedTiles.length && rnd() < clim.pDrought) {
+      const sev = 0.5 + 0.5 * rnd() + (clim.droughtPress > 0.55 ? 0.25 : 0);
+      let damaged = 0, d = 0;
+      for (const tile of ownedTiles) {
+        if (!CULT[tile.use]) continue;
+        const waBase = Math.min(1, Math.max(tile.proxRiver, tile.proxLake));
+        let impact = clamp01(sev * clamp(0.60 - 0.48 * waBase, 0.08, 0.6) * (tile.pond ? 0.35 : 1) * DROUGHT_TOL[tile.use] * (tile.trait === 'peat' ? 0.75 : 1));
+        if (tile.use === 'dry') impact *= state.mods.dryDrought;
+        if (impact < 0.10) continue;
+        harv.set(tile.id, (harv.get(tile.id) || 0) * Math.max(0.2, 1 - impact * 0.95));
+        damaged++; maxImpactCheck: {
+          d += regPop[tile.region] * impact * 0.02 * (state.buffs.mortShield > 0 ? 0.5 : 1);
+        }
+        report.flash.push({ id: tile.id, k: Math.min(1, impact * 1.2), kind: 'drought' });
+      }
+      if (damaged > 0) {
+        d = Math.min(d, state.pop * 0.10);
+        deaths += d;
+        m.droughtYears++;
+        report.events.push({ type: 'drought', damaged, deaths: d, text: `赤地千里：${damaged} 处田亩受旱，人口 −${d.toFixed(2)} 万。` });
+      } else {
+        report.events.push({ type: 'drought', damaged: 0, text: '旱情初显，赖沟洫陂塘之利，田亩无大损。' });
+      }
+    }
+
+    // 3.5 蝗蝻（中晚期偶发；只啮本邑田稼）
+    const locW = REGIONS.map((rg, i) => ownedTiles.filter(x => x.region === i && CULT[x.use]).length);
+    if (state.turn >= 9 && locW.reduce((a, b) => a + b, 0) > 0 && rnd() < 0.055) {
+      const reg = weightedPick(rnd, locW);
+      let n = 0;
+      for (const tile of ownedTiles) {
+        if (tile.region !== reg || !CULT[tile.use]) continue;
+        harv.set(tile.id, (harv.get(tile.id) || 0) * 0.90); n++;
+      }
+      if (n > 0) report.events.push({ type: 'locust', region: reg, text: `蝗蝻蔽野：${REGIONS[reg].name}田稼被啮，岁入减一成。` });
+    }
+
+    // 4. 丰年 / 疫病 / 流民
+    let harvestMult = 1;
+    if (rnd() < 0.12) {
+      harvestMult = 1.08;
+      report.events.push({ type: 'bounty', text: '风调雨顺，岁稔有余（本回合岁入 +8%）。' });
+    }
+    if (state.pop > 55 && regPop.some(v => v > 0.01) && rnd() < 0.045) {
+      const reg = weightedPick(rnd, regPop.map(v => v + 1e-6));
+      const d = regPop[reg] * 0.06 * (state.buffs.mortShield > 0 ? 0.5 : 1);
+      deaths += d; m.tides++;
+      report.events.push({ type: 'plague', region: reg, text: `疫疠流行于${REGIONS[reg].name}，人口 −${d.toFixed(1)} 万。` });
+    }
+
+    // 5. 岁入、缺口与人口（仅辖域之内）
+    let supply = 0;
+    for (const tile of ownedTiles) supply += harv.get(tile.id) || 0;
+    supply *= harvestMult;
+    const need = state.pop * POP_NEED;
+    const ratio = need > 0 ? supply / need : 0;
+    const spanF = clamp(meta.span / 100, 0.5, 5);
+
+    let pop = Math.max(1, state.pop - deaths);
+    let famineDeaths = 0, g = 0;
+    const cap = supply / POP_NEED;
+    if (state.turn >= 4 && pop < cap * 0.72 && pop > 22 && rnd() < 0.12) {
+      const mg = pop * (0.03 + 0.02 * rnd());
+      pop += mg;
+      report.events.push({ type: 'migrants', text: `流民来归：邻境之民携幼扶老而至，人口 +${mg.toFixed(1)} 万。` });
+    }
+    if (ratio >= 1) {
+      g = GMAX * spanF * clamp(1 - pop / Math.max(cap, 0.1), 0.02, 1);
+    } else {
+      const short = 1 - ratio;
+      g = GMAX * spanF * clamp(1 - pop / Math.max(cap, 0.1), -1.2, 0);
+      famineDeaths = pop * 0.16 * short * Math.min(spanF, 3);
+      m.famines++;
+    }
+    pop = Math.max(1, pop * (1 + g) - famineDeaths);
+    if (ratio < 0.97) report.events.push({ type: 'famine', ratio, text: `仓廪不继：岁入仅及口粮之 ${(ratio * 100).toFixed(0)}%，饿殍载道，人口 −${famineDeaths.toFixed(1)} 万。` });
+
+    m.ratioSum += Math.min(ratio, 1.3); m.ratioN++;
+    m.popLost += deaths + famineDeaths + Math.max(0, (state.pop - deaths) * (g < 0 ? 0 : 0));
+
+    // 6. 堤防岁久失修
+    for (const tile of state.tiles) {
+      if (tile.dike > 0) {
+        const lv = state.regions[tile.region].survey;
+        const dec = 10 * (1 - 0.16 * lv);
+        tile.dike = Math.max(0, tile.dike - dec);
+      }
+    }
+    for (const tile of state.tiles) {
+      if (tile.use !== 'polder') continue;
+      if (tile.breached && tile.dike <= 0 && tile.breachTurn < t) {
+        const wasTerrain = tile.terrain;
+        tile.use = wasTerrain === 'W' || wasTerrain === 'D' || wasTerrain === 'E' ? 'wetland' : 'wild';
+        tile.dike = 0; tile.pond = false; tile.settle = 0; tile.breached = false; tile.breachTurn = -1;
+        pushLog(state, 'bad', `${tileLabel(tile)}失修既久，圩垸废弃，复为芦荡。`);
+      } else if (!tile.breached && tile.dike <= 15) {
+        tile.breached = true; tile.breachTurn = t; m.breaches++;
+        pushLog(state, 'bad', `${tileLabel(tile)}堤防尽废，圩田至于决口边缘，须速堵筑！`);
+      }
+    }
+
+    // 7. 余粮与统计
+    report.supply = supply; report.need = need; report.ratio = ratio;
+    report.growth = g; report.famineDeaths = famineDeaths; report.deaths = deaths + famineDeaths;
+    report.popAfter = pop;
+    if (deaths > 0.05) report.notes.push(`灾伤人口 ${deaths.toFixed(1)} 万。`);
+    if (ratio >= 1 && g > 0.001) report.notes.push(`户口滋生：岁入 ${supply.toFixed(1)} 粮，口粮 ${need.toFixed(1)} 粮，余粮率 ${(ratio * 100).toFixed(0)}%。`);
+    else if (ratio >= 1) report.notes.push(`岁入 ${supply.toFixed(1)} 粮，口粮 ${need.toFixed(1)} 粮，人稠地狭，户口停滞。`);
+    if (famineDeaths > 0.05) report.notes.push(`饥馑：饿殍 ${famineDeaths.toFixed(1)} 万。`);
+
+    state.pop = +pop.toFixed(2);
+    m.maxPop = Math.max(m.maxPop, state.pop);
+
+    // 8. buffs 递减
+    for (const k of Object.keys(state.buffs)) if (state.buffs[k] > 0) state.buffs[k]--;
+
+    // 9. 进入下一回合
+    state.turn = t + 1;
+    if (state.turn >= TURNS.length) {
+      state.ended = true; report.ended = true; report.final = finalScore(state);
+    } else {
+      const nextEra = ERAS[eraOf(TURN_STARTS[state.turn])];
+      if (nextEra.id !== era.id) {
+        report.eraChange = { from: era.name, to: nextEra.name, full: nextEra.full, mult: nextEra.mult };
+        report.notes.push(`时代更替：步入「${nextEra.name}」——${nextEra.full}。田亩岁入倍率为旧世之 ${(nextEra.mult / era.mult).toFixed(2)} 倍。`);
+      }
+      if (state.turn === 21) {
+        state.pop = +(state.pop * 1.10).toFixed(2);
+        report.notes.push('永嘉南渡：北人携技南来，人口 +10%。');
+      }
+      if (state.turn === 26) {
+        state.pop = +(state.pop * 1.08).toFixed(2);
+        report.notes.push('靖康之后，南渡之潮再起，人口 +8%。');
+      }
+      state.gpMax = gpMaxOf(state);
+      state.gp = state.gpMax;
+      const ev = eventForTurn(state.turn);
+      if (ev) report.event = { id: ev.id, turn: ev.turn };
+    }
+    bump(state);
+
+    // 10. 写入编年
+    const tl = turnLabel(t);
+    report.events.forEach(e => pushLog(state, (e.type === 'bounty' || e.type === 'migrants') ? 'good' : (e.type === 'flood' || e.type === 'drought' || e.type === 'famine' || e.type === 'plague' || e.type === 'locust') ? 'bad' : 'info', `${tl}｜${e.text}`));
+    report.notes.forEach(n => { if (n.startsWith('时代更替') || n.includes('南渡')) pushLog(state, 'era', `${tl}｜${n}`); });
+    report.logStart = state.log.length;
+    return report;
+  }
+
+  // ------------------------------------------------------------------ 终评
+  function finalScore(state) {
+    const m = state.metrics;
+    const avgRatio = m.ratioN ? m.ratioSum / m.ratioN : 1;
+    const pop = state.pop;
+    const popScore = clamp01(pop / 480) * 100;
+    const foodScore = clamp01(avgRatio / 1.10);
+    const maxPop = Math.max(m.maxPop, 1);
+    const safetyScore = clamp01(1 - (m.popLost / maxPop) * 2.2 - m.breaches * 0.02);
+    const wetlandTiles = state.tiles.filter(t => t.use === 'wetland').length;
+    const ecoScore = clamp01(wetlandTiles / 16);
+    const resilience = Math.round(100 * (0.45 * foodScore + 0.30 * safetyScore + 0.25 * ecoScore));
+    const research = Math.round(100 * surveySum(state) / (REGIONS.length * 2));
+    const overall = Math.round(0.40 * popScore + 0.30 * resilience + 0.30 * research);
+
+    let title, subtitle, mood;
+    if (popScore >= 45 && research < 40) { title = '富庶水乡 · 史笔未书'; subtitle = '仓廪充实，而往事湮没于淤泥'; mood = 'unrecorded'; }
+    else if (popScore >= 45 && resilience >= 62) { title = '鱼米之乡 · 泽国永续'; subtitle = '仓廪实而水患安，人与泽相守万年'; mood = 'harmony'; }
+    else if (popScore >= 45) { title = '圩田帝国 · 水患危城'; subtitle = '田连阡陌，而洪水一年高过一年'; mood = 'fragile'; }
+    else if (resilience >= 62) { title = '泽畔小邦 · 与水共生'; subtitle = '人不争水地，水亦不夺人田'; mood = 'humble'; }
+    else if (popScore < 25 && resilience < 45) { title = '淤沙故道 · 长卷残章'; subtitle = '城邑数毁，田庐屡废，唯余淤沙与古河道'; mood = 'ruin'; }
+    else { title = '水乡岁晚 · 半卷长歌'; subtitle = '兴废相寻，留待后人续写'; mood = 'bittersweet'; }
+
+    let grade = overall >= 78 ? '甲' : overall >= 62 ? '乙' : overall >= 45 ? '丙' : '丁';
+
+    return {
+      overall, grade, title, subtitle, mood,
+      pop, popScore: Math.round(popScore), resilience, research,
+      avgRatio, wetlandTiles, metrics: JSON.parse(JSON.stringify(m)),
+      grades: [
+        { key: '生民', val: Math.round(popScore), note: `终卷人口 ${pop.toFixed(1)} 万` },
+        { key: '永续', val: resilience, note: `平均余粮率 ${(avgRatio * 100).toFixed(0)}%` },
+        { key: '文录', val: research, note: `五区调查 ${surveySum(state)} / 10 级` }
+      ]
+    };
+  }
+
+  function originById(id) { return ORIGINS.find(o => o.id === id) || ORIGINS[0]; }
+
+  // ------------------------------------------------------------------ 存档
+  function serialize(state) {
+    return JSON.stringify({
+      v: 1, seed: state.seed, rng: state._rng.getState(), originId: state.originId,
+      turn: state.turn, ended: state.ended, tiles: state.tiles,
+      regions: state.regions.map(r => ({ id: r.id, survey: r.survey })),
+      pop: state.pop, gp: state.gp, gpMax: state.gpMax,
+      mods: state.mods, buffs: state.buffs, floodReg: state.floodReg, lakeExpanded: state.lakeExpanded,
+      log: state.log, metrics: state.metrics
+    });
+  }
+  function deserialize(json) {
+    try {
+      const d = JSON.parse(json);
+      if (!d || d.v !== 1 || !Array.isArray(d.tiles) || d.tiles.length !== ROWS * COLS) return null;
+      const state = {
+        seed: d.seed, _rng: mulberry32(d.seed), originId: d.originId, turn: d.turn, ended: d.ended,
+        tiles: d.tiles,
+        regions: REGIONS.map(r => ({ id: r.id, name: r.name, short: r.short, survey: (d.regions && d.regions[r.id] && d.regions[r.id].survey) || 0 })),
+        pop: d.pop, gp: d.gp, gpMax: d.gpMax,
+        mods: Object.assign({ paddyDrought: 1, forageBonus: 1, dryDrought: 1, polderYield: 1, storageWeight: 1, riceBonus: 0, pondMult: 1, gpBonus: 0, settleDiscount: 0 }, d.mods), buffs: d.buffs,
+        floodReg: d.floodReg, lakeExpanded: !!d.lakeExpanded, log: d.log || [], metrics: d.metrics,
+        origin: originById(d.originId), _ver: 1
+      };
+      if (typeof d.rng === 'number') state._rng.setState(d.rng);
+      // 旧档兼容：若全图无聚落，则以第一块田为邑
+      if (!state.tiles.some(t => t.settle > 0)) {
+        const t0 = state.tiles.find(t => t.use === 'paddy' || t.use === 'dry' || t.use === 'polder' || t.use === 'forage');
+        if (t0) t0.settle = 1;
+      }
+      return state;
+    } catch (e) { return null; }
+  }
+
+  const Sim = {
+    ROWS, COLS, SIZE, HEXW, ROWSTEP, POP_NEED,
+    TERRAIN_NAMES, USE, USE_NAMES: Object.keys(USE).reduce((o, k) => (o[k] = USE[k].name, o), {}),
+    ACTIONS, REGION_ACTIONS, ORIGINS, REGIONS, ERAS, TURNS, TURN_STARTS, TRAIT_NAMES, TRAIT_DESC, LAKE_CELLS,
+    RIVER_PATH, TRIBUTARIES,
+    createGame, analyzeTile, simulateTile, previewAct, canAct, act, canRegionAct, regionAct, serialize, deserialize, FLOOD_AMP_K,
+    hexDistRC, nearestSettle, isOwned, isVisible, ownedIds, neighborTiles, radiusOf, SETTLE_RADIUS, SIGHT_EXTRA,
+    endTurn, finalScore, applyEvent, eventForTurn,
+    gpMaxOf, costOf, surveySum, settleSum, regionStats, storageOf, tileLabel,
+    turnLabel, yearLine, bigYear, climate, eraOf, adOf, originById
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = Sim;
+  root.Sim = Sim;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* =========================================================================
+ * 泽国长卷 · 界面 (ui.js)
+ * ========================================================================= */
+(function () {
+  'use strict';
+  const S = window.Sim;
+  const $ = sel => document.querySelector(sel);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const TAU = Math.PI * 2;
+  const RAD = Math.PI / 180;
+
+  const cvs = $('#map');
+  const ctx = cvs.getContext('2d');
+  const wrap = $('#mapWrap');
+
+  let G = null;
+  let sel = -1, hover = -1, layer = 'terrain';
+  let geo = null;               // {dpr, W, H, sc, ox, oy}
+  let fx = [];                  // flood/drought flashes
+  let rafId = 0;
+  let modalOpen = false;
+  let lastRatio = null;
+  let toastTimer = 0;
+  let chosenOrigin = null;
+  let lastFinal = null;
+  let lastReport = null;
+  let undoStack = [];
+
+  // ------------------------------------------------------------ 本地存档（续卷）
+  const SAVE_KEY = 'zeguo.changjuan.save.v1';
+  function saveNow() {
+    if (!G || modalOpen) return;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ state: S.serialize(G), sel, lastRatio })); } catch (e) { /* 忽略隐私模式等异常 */ }
+  }
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      const st = S.deserialize(o.state);
+      if (!st || st.ended) return null;
+      return { st, sel: o.sel, lastRatio: o.lastRatio };
+    } catch (e) { return null; }
+  }
+  function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+
+  // ------------------------------------------------------------ 调色板
+  const WILD_COL = { M: '#2b3731', H: '#36432f', P: '#3d4b37', D: '#2a433e', W: '#17485a', E: '#1f4a50' };
+  const HAZ_STOPS = [
+    [0.00, [28, 62, 74]], [0.15, [46, 92, 84]], [0.30, [140, 122, 58]], [0.50, [196, 114, 58]], [0.72, [200, 76, 56]], [1.0, [232, 70, 44]]
+  ];
+  const MOD_STOPS = [
+    [0.00, [26, 40, 42]], [0.35, [38, 86, 82]], [0.65, [128, 140, 96]], [0.9, [217, 164, 65]], [1.2, [240, 205, 130]]
+  ];
+
+  function mixc(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function scaleGrad(stops, v) {
+    if (v <= stops[0][0]) return stops[0][1];
+    for (let i = 1; i < stops.length; i++) {
+      if (v <= stops[i][0]) {
+        const t = (v - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]);
+        return mixc(stops[i - 1][1], stops[i][1], t);
+      }
+    }
+    return stops[stops.length - 1][1];
+  }
+  function rgb(c, a) { return a === undefined ? `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})` : `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`; }
+  function shade(hex, f) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    r = clamp(r * f, 0, 255); g = clamp(g * f, 0, 255); b = clamp(b * f, 0, 255);
+    return `rgb(${r | 0},${g | 0},${b | 0})`;
+  }
+  const pct = v => Math.round(v * 100) + '%';
+  const f2 = v => (Math.round(v * 100) / 100).toFixed(2);
+
+  // 风险视图：荒地 / 湿地按「若垦为水田」估算三险
+  function riskOf(t) {
+    if (!G) return { a: null, r: null, approx: false };
+    const a = S.analyzeTile(G, t);
+    if (t.use === 'wild' || t.use === 'wetland') {
+      return { a, r: S.analyzeTile(G, S.simulateTile(t, 'paddy')), approx: true };
+    }
+    return { a, r: a, approx: false };
+  }
+
+  // ------------------------------------------------------------ 几何
+  function computeGeo() {
+    const dpr = window.devicePixelRatio || 1;
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    cvs.width = Math.max(1, Math.round(W * dpr));
+    cvs.height = Math.max(1, Math.round(H * dpr));
+    const mapW = S.HEXW * (S.COLS + 0.5), mapH = S.ROWSTEP * (S.ROWS - 1) + 2 * S.SIZE;
+    const sc = Math.min(1.16, (W - 14) / mapW, (H - 10) / mapH);
+    geo = { dpr, W, H, sc, ox: (W - mapW * sc) / 2 + S.HEXW / 2 * sc, oy: (H - mapH * sc) / 2 + S.SIZE * sc };
+  }
+  const px = t => geo.ox + t.x * geo.sc;
+  const py = t => geo.oy + t.y * geo.sc;
+  function frac(c, r) { // 地图内部坐标（与 tile.x / tile.y 同域）
+    return { x: S.HEXW * (c + 0.5 * (Math.floor(r) & 1)), y: S.ROWSTEP * r };
+  }
+
+  function tileAt(clientX, clientY) {
+    if (!geo || !G) return -1;
+    const rect = cvs.getBoundingClientRect();
+    const mx = (clientX - rect.left - geo.ox) / geo.sc;
+    const my = (clientY - rect.top - geo.oy) / geo.sc;
+    let best = -1, bd = 1e9;
+    for (const t of G.tiles) {
+      const d = Math.hypot(t.x - mx, t.y - my);
+      if (d < bd) { bd = d; best = t.id; }
+    }
+    return bd <= S.SIZE * 0.98 ? best : -1;
+  }
+
+  // ------------------------------------------------------------ 绘制：基础图元
+  function hexPath(x, y, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (30 + 60 * i) * RAD;
+      const px_ = x + Math.cos(a) * r, py_ = y + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px_, py_); else ctx.lineTo(px_, py_);
+    }
+    ctx.closePath();
+  }
+  function hexCorner(t, i, r) {
+    const a = (30 + 60 * i) * RAD;
+    return { x: t.x + Math.cos(a) * r, y: t.y + Math.sin(a) * r };
+  }
+  function smoothPath(pts) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+    }
+    ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+  }
+  function rcTile(r, c) { return G.tiles[r * S.COLS + c]; }
+
+  // ------------------------------------------------------------ 绘制：主函数
+  function draw() {
+    if (!geo || !G) return;
+    const { dpr, sc, ox, oy } = geo;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cvs.width, cvs.height);
+    ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * ox, dpr * oy);
+
+    // 底纹：极淡的经纬网格
+    ctx.save();
+    ctx.strokeStyle = 'rgba(120,170,150,0.035)';
+    ctx.lineWidth = 1;
+    for (let gx = -S.HEXW * 2; gx < S.HEXW * (S.COLS + 4); gx += 118) {
+      ctx.beginPath(); ctx.moveTo(gx, -60); ctx.lineTo(gx, S.ROWSTEP * 9 + 60); ctx.stroke();
+    }
+    for (let gy = -60; gy < S.ROWSTEP * 9 + 80; gy += 102) {
+      ctx.beginPath(); ctx.moveTo(-80, gy); ctx.lineTo(S.HEXW * (S.COLS + 4), gy); ctx.stroke();
+    }
+    ctx.restore();
+
+    const R = S.SIZE - 1;
+
+    // 1. 地块填色
+    for (const t of G.tiles) {
+      const h = Math.abs(Math.sin(t.id * 12.9898 + 4.1) * 43758.5453) % 1;
+      const f = 0.93 + 0.13 * h;
+      let col = null, pattern = null, alpha = 1;
+      if (layer === 'terrain') {
+        const a = S.analyzeTile(G, t);
+        if (t.use === 'wetland') col = t.terrain === 'W' ? '#16465a' : '#1d4c52';
+        else if (t.use === 'wild') col = WILD_COL[t.terrain];
+        else if (t.use === 'paddy') col = t.terrain === 'D' ? '#4c8154' : t.terrain === 'W' ? '#3f7761' : t.terrain === 'H' ? '#436646' : '#56854f';
+        else if (t.use === 'dry') col = t.terrain === 'H' ? '#7c6f48' : '#8c794c';
+        else if (t.use === 'polder') { col = '#4a968c'; pattern = 'hatch'; }
+        else if (t.use === 'forage') col = '#5c7150';
+        if (col) {
+          ctx.fillStyle = shade(col, f);
+          hexPath(t.x, t.y, R); ctx.fill();
+        }
+        if (t.breached) {
+          ctx.fillStyle = 'rgba(190,60,45,0.26)';
+          hexPath(t.x, t.y, R); ctx.fill();
+        }
+      } else if (layer === 'flood') {
+        const rk = riskOf(t);
+        const v = clamp(rk.r.h, 0, 1);
+        ctx.fillStyle = rgb(scaleGrad(HAZ_STOPS, v));
+        hexPath(t.x, t.y, R); ctx.fill();
+        if (t.use === 'wetland') {
+          ctx.fillStyle = 'rgba(4,16,22,0.30)'; hexPath(t.x, t.y, R); ctx.fill();
+        }
+      } else if (layer === 'mod') {
+        let v = 0;
+        if (t.use !== 'wild' && t.use !== 'wetland') v += 0.32;
+        if (t.use === 'polder') v += 0.35;
+        v += (t.dike / 100) * 0.32 + (t.pond ? 0.14 : 0) + t.settle * 0.1;
+        ctx.fillStyle = rgb(scaleGrad(MOD_STOPS, v));
+        hexPath(t.x, t.y, R); ctx.fill();
+      } else if (layer === 'survey') {
+        const lv = G.regions[t.region].survey;
+        const base = lv === 0 ? [26, 44, 42] : lv === 1 ? [47, 94, 84] : [106, 168, 148];
+        ctx.fillStyle = rgb(mixc(base, [base[0] + 14, base[1] + 12, base[2] + 8], h * 0.5));
+        hexPath(t.x, t.y, R); ctx.fill();
+        if (t.use === 'wetland' || t.terrain === 'W') {
+          ctx.fillStyle = 'rgba(4,16,22,0.25)'; hexPath(t.x, t.y, R); ctx.fill();
+        }
+      }
+      // 地片描边
+      ctx.strokeStyle = 'rgba(4,10,8,0.42)';
+      ctx.lineWidth = 1;
+      hexPath(t.x, t.y, R); ctx.stroke();
+    }
+
+    // 2. 地表纹理与作物标识（仅地貌层）
+    if (layer === 'terrain') {
+      for (const t of G.tiles) {
+        drawTerrainGlyph(t);
+        if (t.use === 'polder' && !t.breached) drawPolderHatch(t);
+      }
+    }
+
+    // 3. 区域界线
+    drawRegionBorders();
+
+    // 4. 水系
+    drawRivers();
+    drawLakeFeatures();
+
+    // 5. 水域名（会被云雾遮住）
+    drawWaterLabels();
+
+    // 6. 工程与聚落（描边后再画，避免被覆盖）
+    for (const t of G.tiles) drawWorksAndTrait(t);
+
+    // 6.5 战争迷雾：未入视野之地覆以雾色；区域通名随后绘出
+    const visSet = new Set();
+    for (const t of G.tiles) if (S.isVisible(G, t)) visSet.add(t.id);
+    drawFog(visSet);
+    drawRegionLabels();
+
+    // 7. 选中 / 悬停
+    if (sel >= 0 && G.tiles[sel]) {
+      const t = G.tiles[sel];
+      ctx.save();
+      hexPath(t.x, t.y, R + 0.5);
+      ctx.strokeStyle = '#f4d489'; ctx.lineWidth = 2.6;
+      ctx.shadowColor = 'rgba(244,212,137,0.75)'; ctx.shadowBlur = 14;
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (hover >= 0 && hover !== sel && G.tiles[hover]) {
+      const t = G.tiles[hover];
+      hexPath(t.x, t.y, R + 0.5);
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.6; ctx.stroke();
+    }
+
+    // 8. 闪烁特效（灾情）
+    const now = performance.now();
+    for (let i = fx.length - 1; i >= 0; i--) {
+      const f0 = fx[i];
+      const k = 1 - (now - f0.t0) / 1500;
+      if (k <= 0) { fx.splice(i, 1); continue; }
+      const t = G.tiles[f0.id];
+      if (!t) continue;
+      ctx.save();
+      hexPath(t.x, t.y, R);
+      ctx.fillStyle = f0.color.replace('A', (0.62 * k * f0.k).toFixed(3));
+      ctx.fill();
+      ctx.strokeStyle = f0.color.replace('A', (0.85 * k).toFixed(3));
+      ctx.lineWidth = 2; ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawTerrainGlyph(t) {
+    const x = t.x, y = t.y;
+    ctx.save();
+    if (t.terrain === 'M' && t.use === 'wild') {
+      ctx.fillStyle = 'rgba(255,255,255,0.075)';
+      ctx.beginPath(); ctx.moveTo(x - 12, y + 10); ctx.lineTo(x - 3, y - 8); ctx.lineTo(x + 6, y + 10); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x + 2, y + 12); ctx.lineTo(x + 9, y - 1); ctx.lineTo(x + 16, y + 12); ctx.closePath(); ctx.fill();
+    } else if (t.terrain === 'H' && t.use === 'wild') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(x - 5, y + 8, 8, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x + 7, y + 11, 7, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    } else if (t.use === 'paddy') {
+      ctx.strokeStyle = 'rgba(235,248,210,0.30)'; ctx.lineWidth = 1.2;
+      for (const dx of [-6, 0, 6]) {
+        ctx.beginPath(); ctx.moveTo(x + dx, y + 15); ctx.lineTo(x + dx, y + 8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x + dx, y + 8); ctx.lineTo(x + dx + (dx >= 0 ? 2 : -2), y + 5.5); ctx.stroke();
+      }
+    } else if (t.use === 'dry') {
+      ctx.fillStyle = 'rgba(255,236,190,0.36)';
+      for (const dx of [-6, 0, 6]) for (const dy of [8, 13]) { ctx.beginPath(); ctx.arc(x + dx, y + dy, 1.2, 0, TAU); ctx.fill(); }
+    } else if (t.use === 'forage') {
+      ctx.strokeStyle = 'rgba(230,250,220,0.24)'; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(x - 5, y + 12); ctx.lineTo(x - 2, y + 6); ctx.moveTo(x + 1, y + 12); ctx.lineTo(x + 4, y + 5); ctx.stroke();
+    } else if (t.use === 'wetland') {
+      ctx.strokeStyle = 'rgba(170,225,240,0.22)'; ctx.lineWidth = 1.3;
+      for (const dy of [6, 12]) {
+        ctx.beginPath(); ctx.moveTo(x - 11, y + dy);
+        ctx.quadraticCurveTo(x - 5, y + dy - 3, x, y + dy);
+        ctx.quadraticCurveTo(x + 5, y + dy + 3, x + 11, y + dy);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawPolderHatch(t) {
+    ctx.save();
+    hexPath(t.x, t.y, S.SIZE - 3);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(210,255,240,0.10)';
+    ctx.lineWidth = 1;
+    for (let d = -60; d < 60; d += 8) {
+      ctx.beginPath(); ctx.moveTo(t.x + d - 40, t.y - 40); ctx.lineTo(t.x + d + 40, t.y + 40); ctx.stroke();
+    }
+    ctx.restore();
+    // 内圈青边
+    ctx.save();
+    hexPath(t.x, t.y, S.SIZE - 5.5);
+    ctx.strokeStyle = 'rgba(150,235,215,0.32)'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.restore();
+  }
+
+  const DIRS = [
+    { k: 'E', e: [5, 0], de: [0, 1], do: [0, 1] },
+    { k: 'SE', e: [0, 1], de: [1, 0], do: [1, 1] },
+    { k: 'SW', e: [1, 2], de: [1, -1], do: [1, 0] },
+    { k: 'W', e: [2, 3], de: [0, -1], do: [0, -1] },
+    { k: 'NW', e: [3, 4], de: [-1, -1], do: [-1, 0] },
+    { k: 'NE', e: [4, 5], de: [-1, 0], do: [-1, 1] }
+  ];
+
+  function drawRegionBorders() {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(217,164,65,0.34)';
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 2;
+    for (const t of G.tiles) {
+      const odd = t.r & 1;
+      for (const d of DIRS) {
+        const nr = t.r + (odd ? d.do[0] : d.de[0]);
+        const nc = t.c + (odd ? d.do[1] : d.de[1]);
+        let border = false;
+        if (nr < 0 || nc < 0 || nr >= S.ROWS || nc >= S.COLS) border = true;
+        else { const n = rcTile(nr, nc); if (n.region !== t.region) border = true; }
+        if (!border) continue;
+        const a = hexCorner(t, d.e[0], S.SIZE - 1.2), b = hexCorner(t, d.e[1], S.SIZE - 1.2);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawRivers() {
+    const pts = S.RIVER_PATH.map(([r, c]) => { const t = rcTile(r, c); return { x: t.x, y: t.y }; });
+    // 支流
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const key of Object.keys(S.TRIBUTARIES)) {
+      const tp = S.TRIBUTARIES[key].map(([r, c]) => { const t = rcTile(r, c); return { x: t.x, y: t.y }; });
+      smoothPath(tp);
+      ctx.strokeStyle = 'rgba(86,165,190,0.42)'; ctx.lineWidth = 2.4; ctx.stroke();
+    }
+    // 主河道：外晕、中光、水线
+    const passes = [
+      { w: 17, c: 'rgba(70,175,205,0.08)' },
+      { w: 10, c: 'rgba(76,185,214,0.18)' },
+      { w: 5.2, c: 'rgba(88,196,222,0.32)' },
+      { w: 3.4, c: '#63c3d8' },
+      { w: 1.4, c: 'rgba(210,245,255,0.55)' }
+    ];
+    for (const p of passes) {
+      smoothPath(pts);
+      ctx.strokeStyle = p.c; ctx.lineWidth = p.w; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawLakeFeatures() {
+    // 湖面高光
+    ctx.save();
+    for (const t of G.tiles) {
+      if (t.terrain !== 'W' && t.use !== 'wetland') continue;
+      if (t.use !== 'wetland') continue;
+      const h = Math.abs(Math.sin(t.id * 3.7) * 4375.5) % 1;
+      ctx.fillStyle = `rgba(120,215,235,${(0.03 + 0.05 * h).toFixed(3)})`;
+      hexPath(t.x, t.y, S.SIZE - 4); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const REGION_LABELS = [
+    { text: '江 汉 平 原', c: 2.55, r: 1.02, size: 14 },
+    { text: '洞 庭 湖 平 原', c: 1.55, r: 8.45, size: 13 },
+    { text: '鄱 阳 湖 — 赣 江 下 游', c: 7.45, r: 8.45, size: 12 },
+    { text: '皖 江 — 巢 湖', c: 7.45, r: 1.02, size: 13 },
+    { text: '太 湖 — 长 江 三 角 洲', c: 11.15, r: 8.45, size: 12 }
+  ];
+  const LAKE_LABELS = [
+    { text: '洞庭湖', c: 2.25, r: 6.45, size: 11 },
+    { text: '鄱阳湖', c: 7.25, r: 6.45, size: 11 },
+    { text: '太湖', c: 10.25, r: 6.45, size: 11 },
+    { text: '巢湖', c: 7.0, r: 3.0, size: 10 }
+  ];
+
+  function drawRegionLabels() {
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const l of REGION_LABELS) {
+      const p = frac(l.c, l.r);
+      ctx.font = `600 ${l.size}px "Noto Serif SC","Songti SC","SimSun",serif`;
+      ctx.fillStyle = 'rgba(5,12,10,0.55)';
+      ctx.fillText(l.text, p.x + 1, p.y + 1.2);
+      ctx.fillStyle = 'rgba(236,226,204,0.40)';
+      ctx.fillText(l.text, p.x, p.y);
+    }
+    ctx.restore();
+  }
+
+  function drawWaterLabels() {
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'italic 11px "Noto Serif SC","Songti SC","SimSun",serif';
+    for (const l of LAKE_LABELS) {
+      const p = frac(l.c, l.r);
+      ctx.fillStyle = 'rgba(170,228,242,0.62)';
+      ctx.fillText(l.text, p.x, p.y);
+    }
+    ctx.font = 'italic 10.5px "Noto Serif SC","Songti SC","SimSun",serif';
+    const cj = frac(8.25, 4.72);
+    ctx.fillStyle = 'rgba(160,224,240,0.55)';
+    ctx.fillText('长  江', cj.x, cj.y);
+    const han = frac(2.62, 2.95); ctx.fillText('汉 水', han.x, han.y);
+    const xiang = frac(2.12, 8.0); ctx.fillText('湘 江', xiang.x - 4, xiang.y - 2);
+    const gan = frac(8.32, 8.0); ctx.fillText('赣 江', gan.x + 4, gan.y - 2);
+    ctx.restore();
+  }
+
+  // 战争迷雾：视野之外的格子覆以近不透明的雾色，只留淡云纹与「?」微记
+  function drawFog(visSet) {
+    const Rf = S.SIZE + 0.9;
+    for (const t of G.tiles) {
+      if (visSet.has(t.id)) continue;
+      const h = Math.abs(Math.sin(t.id * 5.13 + 1.7) * 43758.5) % 1;
+      ctx.fillStyle = h < 0.5 ? '#0a1412' : '#0b1614';
+      hexPath(t.x, t.y, Rf); ctx.fill();
+      ctx.strokeStyle = 'rgba(24,40,34,0.9)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.save();
+      hexPath(t.x, t.y, Rf - 1); ctx.clip();
+      ctx.strokeStyle = 'rgba(150,180,168,0.055)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      const ph = (t.id % 5) * 0.7;
+      for (let k = 0; k < 2; k++) {
+        const yy = t.y - 9 + k * 15 + Math.sin(t.id + k) * 3;
+        ctx.beginPath();
+        ctx.moveTo(t.x - 18 + ph, yy);
+        ctx.quadraticCurveTo(t.x - 8 + ph, yy - 6, t.x + 2 + ph, yy);
+        ctx.quadraticCurveTo(t.x + 12 + ph, yy + 6, t.x + 22 + ph, yy);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(170,190,178,0.16)';
+      ctx.font = 'italic 12px "Noto Serif SC","SimSun",serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('?', t.x + 13, t.y + 12);
+      ctx.restore();
+    }
+  }
+
+  function drawWorksAndTrait(t) {
+    const x = t.x, y = t.y;
+    // 堤防 / 圩堤：下缘弧
+    if (t.dike > 0 || t.breached) {
+      const cond = t.breached ? 0 : clamp(t.dike / 100, 0, 1);
+      ctx.save();
+      ctx.lineCap = 'round';
+      if (t.breached) {
+        ctx.strokeStyle = 'rgba(232,96,74,0.85)';
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(x, y, S.SIZE - 5, 28 * RAD, 152 * RAD); ctx.stroke();
+      } else {
+        ctx.strokeStyle = 'rgba(10,18,14,0.55)'; ctx.lineWidth = 4.6;
+        ctx.beginPath(); ctx.arc(x, y, S.SIZE - 5, 30 * RAD, (30 + 120 * cond) * RAD); ctx.stroke();
+        ctx.strokeStyle = t.dike >= 70 ? '#ecd08a' : t.dike >= 35 ? '#dcb25e' : '#cf9a4f';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.arc(x, y, S.SIZE - 5, 30 * RAD, (30 + 120 * cond) * RAD); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 陂塘
+    if (t.pond) {
+      ctx.save();
+      ctx.fillStyle = '#3aa7c8';
+      ctx.beginPath(); ctx.ellipse(x + 15, y - 6, 6.2, 4.1, -0.25, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(220,250,255,0.55)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = 'rgba(220,250,255,0.75)';
+      ctx.beginPath(); ctx.arc(x + 13.2, y - 7.4, 1.1, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+    // 聚落
+    if (t.settle > 0) {
+      const sx = x, sy = y - 10;
+      ctx.save();
+      ctx.shadowColor = 'rgba(240,197,109,0.85)'; ctx.shadowBlur = 9;
+      ctx.fillStyle = '#f0c56d';
+      if (t.settle === 1) {
+        ctx.beginPath(); ctx.arc(sx, sy, 3.6, 0, TAU); ctx.fill();
+      } else if (t.settle === 2) {
+        ctx.beginPath(); ctx.arc(sx, sy, 5, 0, TAU); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#1d2718'; ctx.beginPath(); ctx.arc(sx, sy, 2.1, 0, TAU); ctx.fill();
+      } else {
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const r = i % 2 === 0 ? 8.4 : 3.4, a = i * 45 * RAD - 90 * RAD;
+          const px_ = sx + Math.cos(a) * r, py_ = sy + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px_, py_); else ctx.lineTo(px_, py_);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#1d2718'; ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+      if (t.settle === 2 || t.settle === 3) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(240,197,109,0.75)'; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.arc(sx, sy, t.settle === 2 ? 7.2 : 10.2, 0, TAU); ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // 决口警示
+    if (t.breached) {
+      ctx.save();
+      ctx.fillStyle = '#d5533d';
+      ctx.beginPath(); ctx.arc(x - 13, y - 10, 6.2, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fff3e6'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('!', x - 13, y - 9.4);
+      ctx.restore();
+    } else if (t.use === 'polder' && t.dike < 26) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(236,170,90,0.85)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(x - 13, y - 10, 5.2, 0, TAU); ctx.stroke();
+      ctx.fillStyle = 'rgba(236,170,90,0.95)'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('危', x - 13, y - 9.4);
+      ctx.restore();
+    }
+    // 文录层：土性徽记
+    if (layer === 'survey' && G.regions[t.region].survey >= 1 && t.trait && t.trait !== 'none' && t.terrain !== 'M' && t.terrain !== 'H') {
+      const ch = t.trait === 'silt' ? '淤' : t.trait === 'clay' ? '黏' : '泥';
+      const col = t.trait === 'silt' ? '#f0c56d' : t.trait === 'clay' ? '#e08a5a' : '#7fd0dd';
+      ctx.save();
+      ctx.fillStyle = 'rgba(8,16,13,0.82)';
+      ctx.beginPath(); ctx.arc(x, y + 2, 8.6, 0, TAU); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 1.3; ctx.stroke();
+      ctx.fillStyle = col; ctx.font = '600 10px "Noto Serif SC","SimSun",serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(ch, x, y + 2.6);
+      ctx.restore();
+    }
+  }
+
+  // ------------------------------------------------------------ 画布事件
+  function showTip(id, cx, cy) {
+    const tip = $('#tip');
+    if (id < 0 || !G) { tip.style.display = 'none'; return; }
+    const t = G.tiles[id];
+    const rect = wrap.getBoundingClientRect();
+    if (!S.isVisible(G, t)) {
+      tip.innerHTML = '<b>云雾未开</b><br><span class="t-sub">此地尚在聚落视野之外。<br>将聚落升格，或走近处「立邑」，方能探明四周。</span>';
+      tip.style.display = 'block';
+      const w0 = tip.offsetWidth, h0 = tip.offsetHeight;
+      let x0 = cx - rect.left + 16, y0 = cy - rect.top + 16;
+      if (x0 + w0 > rect.width - 8) x0 = cx - rect.left - w0 - 14;
+      if (y0 + h0 > rect.height - 8) y0 = cy - rect.top - h0 - 12;
+      tip.style.left = x0 + 'px'; tip.style.top = y0 + 'px';
+      return;
+    }
+    const a = S.analyzeTile(G, t);
+    const rk = riskOf(t);
+    const lake = t.lakeId && S.LAKE_CELLS[t.lakeId] ? ' · ' + S.LAKE_CELLS[t.lakeId].name : '';
+    let head = `${S.REGIONS[t.region].name} · ${S.TERRAIN_NAMES[t.terrain]}${lake}`;
+    let line2 = `${S.USE_NAMES[t.use]}　岁入 <b style="font-family:var(--serif)">${f2(a.y)}</b>`;
+    const risk = `<span class="t-risk">${rk.approx ? '若垦为水田：' : ''}洪 <em>${pct(rk.r.hR)}</em>　涝 <em>${pct(rk.r.hW)}</em>　旱 <em>${pct(rk.r.hD)}</em></span>`;
+    tip.innerHTML = `<b>${head}</b><br><span class="t-sub">${line2}</span><br>${risk}`;
+    tip.style.display = 'block';
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = cx - rect.left + 16, y = cy - rect.top + 16;
+    if (x + w > rect.width - 8) x = cx - rect.left - w - 14;
+    if (y + h > rect.height - 8) y = cy - rect.top - h - 12;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+
+  cvs.addEventListener('mousemove', e => {
+    if (!G || modalOpen) return;
+    const id = tileAt(e.clientX, e.clientY);
+    const vis = id >= 0 && S.isVisible(G, G.tiles[id]);
+    const hv = vis ? id : -1;
+    if (hv !== hover) {
+      hover = hv;
+      draw();
+    }
+    showTip(id, e.clientX, e.clientY);
+  });
+  cvs.addEventListener('mouseleave', () => {
+    hover = -1; $('#tip').style.display = 'none'; if (G) draw();
+  });
+  cvs.addEventListener('click', e => {
+    if (!G || modalOpen) return;
+    const id = tileAt(e.clientX, e.clientY);
+    if (id < 0) return;
+    if (!S.isVisible(G, G.tiles[id])) { toast('云雾未开：须在聚落视野之内方可探明', true); return; }
+    sel = id; renderAll();
+  });
+
+  // ------------------------------------------------------------ 渲染：HUD 与底栏
+  function renderHUD() {
+    if (!G) return;
+    if (G.ended) {
+      $('#hudYear').textContent = '公元 1500 年';
+      $('#hudEra').textContent = '终卷 · 万古江流';
+    } else {
+      const ti = Math.min(G.turn, S.TURNS.length - 1);
+      const era = S.ERAS[S.eraOf(S.TURN_STARTS[ti])];
+      $('#hudYear').textContent = S.bigYear(ti);
+      $('#hudEra').textContent = `距今 ${S.TURNS[ti].startBP.toLocaleString('en-US')} 年 · ${era.name} · 第 ${ti + 1}/${S.TURNS.length} 幕`;
+    }
+    $('#hudPop').innerHTML = `${G.pop.toFixed(1)}<small>万</small>`;
+    const foodEl = $('#hudFood');
+    if (lastRatio === null) { foodEl.textContent = '—'; foodEl.className = ''; }
+    else {
+      foodEl.innerHTML = `${Math.round(lastRatio * 100)}<small>%</small>`;
+      foodEl.className = lastRatio >= 1.02 ? 'ok' : lastRatio >= 0.92 ? 'warn' : 'bad';
+    }
+    const canSurvey = G.regions.some(r => r.survey < 2 && G.tiles.some(t => t.region === r.id && t.settle > 0));
+    $('#hudGp').innerHTML = `${G.gp}<small>/${G.gpMax}</small>` + ((G.gp === 1 && canSurvey && !G.ended) ? '<em class="gp-hint">可调查</em>' : '');
+    $('#hudSurvey').innerHTML = `${S.surveySum(G)}<small>/10</small>`;
+    $('#btnEnd').disabled = G.ended || modalOpen;
+    $('#btnEnd').textContent = G.ended ? '长卷已终' : '演进 · 下一时代 →';
+    const last = G.log[G.log.length - 1];
+    $('#tickText').textContent = last ? last.text : '—';
+    const warnEl = $('#warn');
+    if (warnEl) {
+      const danger = G.tiles.filter(t => t.use === 'polder' && (t.breached || t.dike < 22));
+      if (!G.ended && danger.length) {
+        const broken = danger.filter(t => t.breached).length;
+        warnEl.innerHTML = `<button class="warn-btn" id="warnBtn" title="点击定位到最危急的圩堤">⚠ ${danger.length} 处圩堤告急${broken ? `（${broken} 处决口）` : ''}</button>`;
+      } else warnEl.innerHTML = '';
+    }
+  }
+
+  // ------------------------------------------------------------ 渲染：侧栏
+  function actBtn(t, id) {
+    const A = S.ACTIONS[id];
+    const chk = S.canAct(G, t, id);
+    const a = S.analyzeTile(G, t);
+    let sub = '', tip = A.desc;
+    if (chk.ok) {
+      const p = S.previewAct(G, t, id);
+      const d = p.y - a.y;
+      if (Math.abs(d) >= 0.005) sub = `<span class="sub ${d > 0 ? 'up' : 'down'}">岁入 ${f2(p.y)}（${d > 0 ? '+' : ''}${d.toFixed(2)}）</span>`;
+      else sub = `<span class="sub">岁入不变</span>`;
+      tip += `\n\n若行此策 → 岁入 ${f2(p.y)}（现 ${f2(a.y)}）；洪 ${pct(p.hR)} · 涝 ${pct(p.hW)} · 旱 ${pct(p.hD)}`;
+    } else {
+      sub = `<span class="sub">${chk.reason}</span>`;
+      tip += `\n\n不可行：${chk.reason}`;
+    }
+    return `<button class="act" data-act="${id}" ${chk.ok ? '' : 'disabled'} title="${tip}">
+      <span class="ico">${A.icon}</span>
+      <span class="txt"><span class="lab">${A.label}</span>${sub}</span>
+      <span class="cost">${S.costOf(G, id)} 力</span>
+    </button>`;
+  }
+
+  function pipsHtml(lv, max) {
+    let s = '<span class="pips">';
+    for (let i = 0; i < max; i++) s += `<i class="${i < lv ? 'on' : ''}"></i>`;
+    return s + '</span>';
+  }
+
+  function buildTileSide(t) {
+    const a = S.analyzeTile(G, t);
+    const owned = S.isOwned(G, t);
+    const reg = G.regions[t.region];
+    const regDef = S.REGIONS[t.region];
+    const known = reg.survey >= 1;
+    const lake = t.lakeId && S.LAKE_CELLS[t.lakeId] ? `<i></i>${S.LAKE_CELLS[t.lakeId].name}` : '';
+    const rk = riskOf(t);
+    const r = rk.r;
+    const riskRows = `
+      <div class="sec">
+        <div class="sec-h">${rk.approx ? '若 垦 为 水 田 · 三 险' : '岁 入 与 三 险'}</div>
+        <div class="risk"><span class="rk">洪</span><div class="bar"><i style="width:${clamp(r.hR * 100, 0, 100)}%;background:#6b9fd8"></i></div><em>${pct(r.hR)}</em></div>
+        <div class="risk"><span class="rk">涝</span><div class="bar"><i style="width:${clamp(r.hW * 100, 0, 100)}%;background:#49a7a8"></i></div><em>${pct(r.hW)}</em></div>
+        <div class="risk"><span class="rk">旱</span><div class="bar"><i style="width:${clamp(r.hD * 100, 0, 100)}%;background:#d6a04c"></i></div><em>${pct(r.hD)}</em></div>
+        <div class="risk-note">${rk.approx
+          ? (t.use === 'wetland'
+            ? '湖沼湿地：渔捞莲藕之利，不忧水旱，且为流域蓄洪之所。上面三险为「若垦为水田」之估算。'
+            : '荒芜之地：草木蒙茸。上面三险为「若垦为水田」之估算；可垦为水田、旱地，或留作渔采。')
+          : `岁入 = 潜力 ${f2(a.pot)} ×（1 − 常年损减 ${pct(a.h)}）。已计入堤防之护；流域蓄洪 ${a.storage.toFixed(1)}，洪水放大 ×${a.floodAmp.toFixed(2)}。`}</div>
+      </div>`;
+    const chips = [];
+    chips.push(`<span class="chip">${S.TERRAIN_NAMES[t.terrain]}</span>`);
+    chips.push(owned ? '<span class="chip gold">聚落辖域</span>' : '<span class="chip blue">辖域之外</span>');
+    if (t.settle > 0) chips.push(`<span class="chip gold">聚落 ${'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2))} 级</span>`);
+    if (t.pond) chips.push('<span class="chip blue">陂塘</span>');
+    if (t.dike > 0) chips.push(`<span class="chip gold">堤防 ${Math.round(t.dike)}</span>`);
+    if (t.breached) chips.push('<span class="chip red">决口待堵</span>');
+    if (t.expanded) chips.push('<span class="chip blue">新没入湖</span>');
+
+    const traitHtml = known
+      ? `<b>${S.TRAIT_NAMES[t.trait]}</b>　${S.TRAIT_DESC[t.trait]}`
+      : (reg.survey === 0 ? '未明。此区开展「考古调查」一级后，可辨明隐伏土性。' : '此间无殊异。');
+
+    const regBtns = ['maintain', 'survey'].map(id => {
+      const A = S.REGION_ACTIONS[id];
+      const c = S.canRegionAct(G, t.region, id);
+      return `<button data-regact="${id}" data-reg="${t.region}" ${c.ok ? '' : 'disabled'} title="${A.desc}${c.ok ? '' : '\n不可行：' + c.reason}">${A.label} · ${A.cost} 力</button>`;
+    }).join('');
+    const regOwned = G.tiles.filter(x => x.region === t.region && S.isOwned(G, x)).length;
+    const regSettled = G.tiles.some(x => x.region === t.region && x.settle > 0);
+
+    let actHtml;
+    if (!owned) {
+      actHtml = `<div class="sec">
+        <div class="sec-h">立 邑 · 开 拓</div>
+        <div class="trait-box" style="border-color:rgba(217,164,65,.5);margin-bottom:8px">此处尚在聚落辖域之外，只可择荒立邑。新邑（一级）四周一格随即可垦，两格之内随即可见。</div>
+        <div class="act-grid">${actBtn(t, 'found')}</div>
+      </div>`;
+    } else {
+      const ids = ['paddy', 'dry', 'forage', 'pond', 'polder', 'dike'];
+      if (t.settle > 0) ids.unshift('settle');
+      ids.push('restore');
+      actHtml = `<div class="sec">
+        <div class="sec-h">行 动 · 耗 治 理 力</div>
+        <div class="act-grid">${ids.map(id => actBtn(t, id)).join('')}</div>
+      </div>`;
+    }
+
+    return `
+      <div class="tile-head">
+        <div>
+          <div class="tile-loc">${regDef.name}${lake}</div>
+          <div class="tile-title">${S.USE_NAMES[t.use]}</div>
+        </div>
+        <button class="x-btn" data-unselect title="返回流域总览">✕</button>
+      </div>
+      <div class="yield-line"><span class="yv">${f2(a.y)}</span><span class="yp">粮 / 岁　潜力 ${f2(a.pot)}</span></div>
+      <div class="chips">${chips.join('')}</div>
+      ${riskRows}
+      <div class="sec">
+        <div class="sec-h">隐 伏 土 性</div>
+        <div class="trait-box">${traitHtml}</div>
+      </div>
+      ${actHtml}
+      <div class="reg-box">
+        <div class="reg-title"><b>${regDef.name}</b><span style="font-size:11px;color:var(--muted)">${regSettled ? '辖域 ' + regOwned + ' 格 · ' : ''}调查 ${pipsHtml(reg.survey, 2)}</span></div>
+        <div class="reg-actions">${regBtns}</div>
+      </div>`;
+  }
+
+  function buildOverviewSide() {
+    const stats = S.regionStats(G);
+    const rows = stats.map(s => {
+      const r = G.regions[s.id];
+      const btns = ['maintain', 'survey'].map(id => {
+        const A = S.REGION_ACTIONS[id];
+        const c = S.canRegionAct(G, s.id, id);
+        return `<button data-regact="${id}" data-reg="${s.id}" ${c.ok ? '' : 'disabled'} title="${A.desc}${c.ok ? '' : '\n不可行：' + c.reason}">${A.label}</button>`;
+      }).join('');
+      return `<div class="reg-row">
+        <div class="reg-row-top"><b>${S.REGIONS[s.id].name}</b><span class="lvl">调查 ${pipsHtml(r.survey, 2)}</span></div>
+        <div class="reg-row-meta">${s.settled ? `辖域 ${s.owned} 格 · 田 ${s.farmed} 处 · 岁入 ${s.yield.toFixed(1)} · 人口约 ${s.pop.toFixed(0)} 万 · ${s.dikes ? '堤均 ' + Math.round(s.dikeCond) : '尚无堤堰'}` : '未详 · 此区尚无聚落。入其境立邑，方能探明。'}</div>
+        <div class="reg-row-acts">${btns}</div>
+      </div>`;
+    }).join('');
+    return `
+      <div class="side-kicker">流 域 总 览</div>
+      <div class="overview-intro">点选已探明的地片，可查看其岁入、三险与可行之策。未选地片时，可在此督导各区「岁修」与「考古调查」（调查须本区已有聚落）。</div>
+      <div class="sec"><div class="sec-h">五 区 大 势</div>${rows}</div>
+      <div class="tips">
+        <b>治理要诀</b><br>
+        · 聚落为根本：一级辖其周围 1 格（可开垦）、视野 2 格；二级辖 2 格、视野 3 格；三级辖 3 格、视野 4 格。辖域之外不可开垦。<br>
+        · 欲拓土：在视野内、辖域外的荒地上「立邑建聚落」（3 力），或把旧邑「升格」（2 力）；邑之四周随之而明。<br>
+        · 水田喜水亦畏水：近河湖则丰，遇洪涝则损；离水远者须凿陂塘方能保收。<br>
+        · 每围一圩，蓄洪之水便少一分，洪水为之增高；堤防每岁失修，低至十五即溃，决口之圩一岁不堵便废弃为芦荡。<br>
+        · 「考古调查」只耗 1 力，但须本区已有聚落；五区皆有邑、皆精查，文录方得满分。
+      </div>`;
+  }
+
+  function renderSide() {
+    const side = $('#side');
+    if (!G) { side.innerHTML = ''; return; }
+    const st = side.scrollTop;
+    const undoHtml = (undoStack.length && !G.ended)
+      ? `<div class="undo-bar"><button data-undo title="撤销上一笔行动（Ctrl+Z）">↶ 撤销上一步</button><span>${undoStack[undoStack.length - 1].label}</span></div>`
+      : '';
+    side.innerHTML = undoHtml + ((sel < 0 || !G.tiles[sel]) ? buildOverviewSide() : buildTileSide(G.tiles[sel]));
+    side.scrollTop = st;
+  }
+
+  function renderAll() {
+    renderHUD();
+    renderSide();
+    if (G) renderLegend();
+    draw();
+    saveNow();
+  }
+
+  // ------------------------------------------------------------ 提示
+  function toast(msg, bad) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.className = 'show' + (bad ? ' bad' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.className = ''; }, 2400);
+  }
+
+  // ------------------------------------------------------------ 行动
+  function snapshotUndo(label) {
+    if (!G) return;
+    undoStack.push({ state: S.serialize(G), sel, lastRatio, label });
+    if (undoStack.length > 8) undoStack.shift();
+  }
+  function doAct(id) {
+    if (!G || sel < 0) return;
+    const tile = G.tiles[sel];
+    snapshotUndo(`「${S.ACTIONS[id].label}」· ${S.tileLabel(tile)}`);
+    const res = S.act(G, tile, id);
+    if (!res.ok) { undoStack.pop(); toast(res.msg, true); return; }
+    toast(res.msg);
+    renderAll();
+  }
+  function doRegAct(reg, id) {
+    if (!G) return;
+    snapshotUndo(`「${S.REGION_ACTIONS[id].label}」· ${S.REGIONS[reg].name}`);
+    const res = S.regionAct(G, reg, id);
+    if (!res.ok) { undoStack.pop(); toast(res.msg, true); return; }
+    toast(res.msg);
+    renderAll();
+  }
+  function doUndo() {
+    if (!G || !undoStack.length || modalOpen) return;
+    const snap = undoStack.pop();
+    const st = S.deserialize(snap.state);
+    if (!st) { toast('撤销失败', true); return; }
+    G = st; sel = snap.sel; lastRatio = snap.lastRatio; hover = -1;
+    toast(`已撤销：${snap.label}`);
+    renderAll();
+  }
+
+  $('#side').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.undo !== undefined) { doUndo(); return; }
+    if (b.dataset.act) { doAct(b.dataset.act); return; }
+    if (b.dataset.regact) { doRegAct(+b.dataset.reg, b.dataset.regact); return; }
+    if (b.dataset.unselect !== undefined) { sel = -1; renderAll(); }
+  });
+
+  // ------------------------------------------------------------ 图层栏
+  const LAYERS = [
+    { id: 'terrain', name: '地貌' },
+    { id: 'flood', name: '水险' },
+    { id: 'survey', name: '文录' },
+    { id: 'mod', name: '圩迹' }
+  ];
+  function buildLayerBar() {
+    $('#layerBar').innerHTML = LAYERS.map(l => `<button class="layer-btn ${l.id === layer ? 'on' : ''}" data-layer="${l.id}">${l.name}</button>`).join('');
+    $('#layerBar').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      layer = b.dataset.layer;
+      document.querySelectorAll('.layer-btn').forEach(x => x.classList.toggle('on', x.dataset.layer === layer));
+      renderLegend(); draw();
+    });
+  }
+  function renderLegend() {
+    const el = $('#legend');
+    if (layer === 'terrain') {
+      el.innerHTML = `<div class="lg-row">
+        <span class="sw"><i style="background:#56854f"></i>水田</span>
+        <span class="sw"><i style="background:#8c794c"></i>旱地</span>
+        <span class="sw"><i style="background:#4a968c"></i>圩田</span>
+        <span class="sw"><i style="background:#5c7150"></i>渔采</span>
+        <span class="sw"><i style="background:#17485a"></i>湖沼</span>
+        <span class="sw"><i style="background:#2b3731"></i>山野</span>
+      </div><div class="lg-note">金弧为堤（弧长示完固）、蓝点陂塘、金徽聚落；红「!」为决口，橙「危」为堤将溃。</div>`;
+    } else if (layer === 'flood') {
+      const stor = G ? S.storageOf(G) : 0;
+      const amp = 1 + S.FLOOD_AMP_K * stor * (G ? G.mods.storageWeight : 1);
+      const tip = (G && stor > 0.01) ? `当前蓄洪损失 <b>${stor.toFixed(1)}</b>，洪水放大 <b>×${amp.toFixed(2)}</b>——围圩愈多，此数愈高。` : '水险 = 洪 + 涝 + 旱 之常年期望损减，已计入堤防；荒地、湿地按「若垦为水田」估算。围圩将抬高全流域洪水。';
+      el.innerHTML = `<div class="lg-row"><span>常年损减</span><span class="grad" style="background:linear-gradient(90deg,rgb(28,62,74),rgb(46,92,84),rgb(140,122,58),rgb(196,114,58),rgb(200,76,56),rgb(232,70,44))"></span><span>0 → 100%</span></div>
+        <div class="lg-note">${tip}</div>`;
+    } else if (layer === 'mod') {
+      el.innerHTML = `<div class="lg-row"><span>改造强度</span><span class="grad" style="background:linear-gradient(90deg,rgb(26,40,42),rgb(38,86,82),rgb(128,140,96),rgb(217,164,65),rgb(240,205,130))"></span><span>原野 → 圩田</span></div>
+        <div class="lg-note">人类改造之迹：田亩、堤防、陂塘、聚落与圩田层层累加。改造愈深，人与水之牵绊愈紧。</div>`;
+    } else {
+      el.innerHTML = `<div class="lg-row"><span class="sw"><i style="background:#1a2c2a"></i>未查</span><span class="sw"><i style="background:#2f5e54"></i>普查</span><span class="sw"><i style="background:#6aa894"></i>精查</span><span class="sw"><i style="background:#0a1410;border-color:#f0c56d"></i>淤 黏 泥</span></div>
+        <div class="lg-note">「考古调查」一级可辨隐伏土性：<em>淤</em> 古河道淤沙（+15% 岁入）、<em>黏</em> 黏重低洼（涝 +20%）、<em>泥</em> 泥炭洼地（旱 −20%），并各减堤防失修 18%。</div>`;
+    }
+  }
+
+  // ------------------------------------------------------------ 弹窗
+  function openModal(html) {
+    modalOpen = true;
+    const mr = $('#modalRoot');
+    mr.innerHTML = html;
+    mr.classList.add('show');
+    renderHUD();
+  }
+  function closeModal() {
+    modalOpen = false;
+    $('#modalRoot').classList.remove('show');
+    $('#modalRoot').innerHTML = '';
+    renderHUD();
+  }
+
+  function showReport(rep) {
+    lastReport = rep;
+    const dPop = rep.popAfter - rep.popBefore;
+    const popCls = dPop > 0.05 ? 'up' : dPop < -0.05 ? 'down' : 'flat';
+    const ratioCls = rep.ratio >= 1.02 ? 'up' : rep.ratio >= 0.92 ? 'flat' : 'down';
+    const evHtml = rep.events.map(e => {
+      const cls = (e.type === 'bounty' || e.type === 'migrants') ? 'good' : (e.type === 'flood' || e.type === 'drought' || e.type === 'famine' || e.type === 'plague' || e.type === 'locust') ? 'bad' : 'info';
+      return `<li class="${cls}">${e.text}</li>`;
+    }).join('');
+    const notes = rep.notes.filter(n => !n.startsWith('时代更替'));
+    const noteHtml = notes.map(n => `<li class="note">${n}</li>`).join('');
+    const eraHtml = rep.eraChange ? `<div class="era-banner">时代更替 · ${rep.eraChange.to}——${rep.eraChange.full}</div>` : '';
+    const yl = S.yearLine(rep.turn);
+    const title = rep.ended ? '终章结算' : '时代结算';
+    openModal(`
+      <div class="modal report">
+        <div class="m-kicker">${title} · 第 ${rep.turn + 1} / ${S.TURNS.length} 幕 · ${rep.eraName}</div>
+        <h2 class="m-title">${yl}</h2>
+        <div class="delta-row">
+          <div class="delta-card"><span>人 口</span><b class="${popCls}">${dPop >= 0 ? '+' : ''}${dPop.toFixed(1)} 万</b><em>现 ${rep.popAfter.toFixed(1)} 万</em></div>
+          <div class="delta-card"><span>岁 入</span><b class="flat">${rep.supply.toFixed(1)} 粮</b><em>口粮需 ${rep.need.toFixed(1)}</em></div>
+          <div class="delta-card"><span>余 粮 率</span><b class="${ratioCls}">${Math.round(rep.ratio * 100)}%</b><em>${rep.ratio >= 1.02 ? '仓廪有余' : rep.ratio >= 0.92 ? '勉强自给' : '仓廪不继'}</em></div>
+          <div class="delta-card"><span>灾 伤</span><b class="${rep.deaths > 0.05 ? 'down' : 'flat'}">${rep.deaths > 0.05 ? '−' + rep.deaths.toFixed(1) + ' 万' : '无'}</b><em>洪水 · 旱魃 · 饥疫</em></div>
+        </div>
+        <ul class="m-events">${evHtml}${noteHtml}${notes.length === 0 && rep.events.length === 0 ? '<li class="note">四境无事，田庐如故。</li>' : ''}</ul>
+        ${eraHtml}
+        <div class="m-actions"><button class="btn-main" id="repNext">${rep.ended ? '合卷 · 观终章' : '进入下一时代 →'}</button></div>
+      </div>`);
+    $('#repNext').addEventListener('click', () => {
+      closeModal();
+      if (rep.ended) { showEnding(rep.final); }
+      else if (rep.event) { showEvent(S.eventForTurn(G.turn)); }
+      else { renderAll(); }
+    });
+  }
+
+  function showEvent(ev) {
+    const opts = ev.options.map((o, i) => `<button class="opt" data-opt="${i}"><b>${o.label}</b><span>${o.effect}</span></button>`).join('');
+    openModal(`
+      <div class="modal event">
+        <div class="m-kicker">${ev.kicker}</div>
+        <h2 class="m-title">${ev.title}</h2>
+        <p class="m-body">${ev.body}</p>
+        ${opts}
+      </div>`);
+    document.querySelectorAll('.modal .opt').forEach(b => b.addEventListener('click', () => {
+      const idx = +b.dataset.opt;
+      const res = S.applyEvent(G, ev.id, idx);
+      closeModal();
+      if (res.ok) toast(res.msg);
+      renderAll();
+    }));
+  }
+
+  // ------------------------------------------------------------ 终卷
+  function storyText(f) {
+    const m = f.metrics;
+    const settleCnt = G.tiles.filter(t => t.settle > 0).length;
+    const polderNow = G.tiles.filter(t => t.use === 'polder').length;
+    const parts = [];
+    parts.push(`一万年过去了。江水自西陵峡出，过荆江、汇洞庭、注鄱阳，终归于东海。`);
+    parts.push(settleCnt > 0 ? `公元 1500 年，你治下的这片土地上，${settleCnt} 处聚落散落田间，炊烟所聚，生民约 ${f.pop.toFixed(0)} 万人。` : (f.pop >= 80 ? `公元 1500 年，你治下的这片土地上田畴纵横，却始终未兴土木筑邑，生民约 ${f.pop.toFixed(0)} 万人，散居于阡陌之间。` : `公元 1500 年，你治下的这片土地上村落零落，生民约 ${f.pop.toFixed(0)} 万人。`));
+    if (m.poldersBuilt > 0) parts.push(`先后有 ${m.poldersBuilt} 座圩垸拔地而起，终卷时仍存 ${polderNow} 座；其间 ${m.breaches} 次决口，${m.restored ? `也有 ${m.restored} 处田亩退还湖泽。` : '从无一处主动还湖。'}`);
+    else parts.push(`你未曾筑起一座圩垸，田畴与湖荡始终相安。`);
+    if (f.avgRatio >= 1.05) parts.push(`历年余粮率平均 ${Math.round(f.avgRatio * 100)}%，仓廪常实，户口日滋。`);
+    else parts.push(`历年余粮率平均 ${Math.round(f.avgRatio * 100)}%，岁有丰歉，民常艰食。`);
+    parts.push(`对五个子区 ${S.surveySum(G)} 级的考古调查，让后人得以从淤泥与探铲之间，读出你当年的抉择。`);
+    const close = {
+      harmony: `水给了人田，人给水留了路。这是一卷人与泽相守的长卷。`,
+      fragile: `田连阡陌，仓廪充实；可洪水一年高过一年，城下之堤，不知能守几世。`,
+      unrecorded: `仓廪充实，而往事湮没于淤泥——后人只见田垄，不识其人。`,
+      humble: `人不争水地，水亦不夺人田。小邦寡民，却有长久的安宁。`,
+      ruin: `城邑数毁，田庐屡废。江水退去处，唯余淤沙与古河道，供后人辨认。`,
+      bittersweet: `兴废相寻，盛衰无定。这一卷尚未写完，留待后来者续笔。`
+    }[f.mood] || '';
+    parts.push(close);
+    return parts.join('');
+  }
+
+  function showEnding(f) {
+    lastFinal = f;
+    G.ended = true;
+    clearSave();
+    const reached = G.tiles.filter(t => t.settle > 0).length;
+    const wetlands = f.wetlandTiles;
+    openModal(`
+      <div class="modal ending">
+        <div class="seal">${f.grade}<small>终评</small></div>
+        <div class="end-kicker">终 卷 · 公 元 1500 年 · 第 ${S.TURNS.length} 幕</div>
+        <h1 class="end-title">${f.title}</h1>
+        <div class="end-sub">${f.subtitle}</div>
+        <p class="end-story">${storyText(f)}</p>
+        <div class="end-metrics">
+          <div class="metric"><span>生 民</span><b>${f.popScore}</b><em>终卷人口 ${f.pop.toFixed(0)} 万 · ${reached} 处聚落</em></div>
+          <div class="metric"><span>永 续</span><b>${f.resilience}</b><em>平均余粮率 ${Math.round(f.avgRatio * 100)}% · 湿地 ${wetlands} 处</em></div>
+          <div class="metric"><span>文 录</span><b>${f.research}</b><em>五区调查 ${S.surveySum(G)} / 10 级</em></div>
+        </div>
+        <div class="end-stats">圩垸 ${f.metrics.poldersBuilt} 座 · 决口 ${f.metrics.breaches} 次 · 还湖 ${f.metrics.restored} 处 · 灾伤人口 ${f.metrics.popLost.toFixed(0)} 万 · 饥岁 ${f.metrics.famines} 次 · 综合 ${f.overall} 分</div>
+        <div class="end-actions">
+          <button class="btn-ghost2" id="btnExport">导出《流域志》</button>
+          <button class="btn-main" id="btnAgain">再启一卷</button>
+        </div>
+      </div>`);
+    $('#btnAgain').addEventListener('click', () => { closeModal(); showStart(); });
+    $('#btnExport').addEventListener('click', exportChronicle);
+  }
+
+  function exportChronicle() {
+    if (!G || !lastFinal) return;
+    const f = lastFinal;
+    const lines = [];
+    lines.push('《泽国长卷 · 流域志》');
+    lines.push('长江中下游 · 距今 10,000 年 — 公元 1500 年');
+    lines.push(`起源：${G.origin.name}（${G.origin.tag}）`);
+    lines.push('');
+    lines.push(`终卷品题：${f.title} —— ${f.subtitle}`);
+    lines.push(`终评：${f.grade}（综合 ${f.overall} 分）｜ 生民 ${f.popScore} · 永续 ${f.resilience} · 文录 ${f.research}`);
+    lines.push(`终卷人口 ${f.pop.toFixed(1)} 万；平均余粮率 ${Math.round(f.avgRatio * 100)}%；湿地 ${f.wetlandTiles} 处；圩垸 ${f.metrics.poldersBuilt} 座；决口 ${f.metrics.breaches} 次；还湖 ${f.metrics.restored} 处；灾伤 ${f.metrics.popLost.toFixed(1)} 万。`);
+    lines.push('');
+    lines.push('—— 编年 ——');
+    for (const l of G.log) lines.push(l.text);
+    lines.push('');
+    lines.push('（本志由《泽国长卷》自动生成；游戏机制取材于长江中下游长时段土地利用—水文反馈研究框架，非史学定论。）');
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '泽国长卷-流域志.txt';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+  }
+
+  // ------------------------------------------------------------ 帮助
+  function showHelp() {
+    openModal(`
+      <div class="modal help">
+        <div class="m-kicker">玩 法 与 机 制</div>
+        <h2 class="m-title">泽国长卷</h2>
+        <p style="font-size:13px;line-height:1.95;color:#c9c2b0;margin:0 0 4px;">你以「流域治理者」之眼，在一个六边形地片上经营长江中下游以数百年为一幕的岁时：从距今一万年的稻作萌芽，到公元 1500 年的圩田时代，共 30 幕。你不直接驱使农户，而是以有限的<em>治理力</em>引导垦殖、水利、聚落与考古调查；水则以其自身的规律回应你。</p>
+        <h3>出生点、聚落与迷雾</h3>
+        <ul>
+          <li>每卷开局，先民会在五区之中<em>随机择一处水滨立邑</em>（一级聚落）。</li>
+          <li><em>辖域</em>：一级聚落辖其周围 1 格，二级 2 格，三级 3 格。<em>只有辖域之内的地片</em>才能开垦、筑塘、筑堤、围圩——岁入也只计辖域之内的田亩。</li>
+          <li><em>迷雾</em>：只有聚落的视野能揭开地图——视野比辖域多出一圈（一级 2 格、二级 3 格、三级 4 格）。遮在云雾里的格子既看不到地情，也不能点选行事。</li>
+          <li>想在别处开垦，须先在<em>视野之内、辖域之外</em>的荒地上<em>「立邑建聚落」</em>（耗 3 力，每区至多成形于视野边缘），或把旧邑<em>「升格」</em>（耗 2 力）以扩辖域与视野。</li>
+        </ul>
+        <h3>每一幕</h3>
+        <ul>
+          <li>点选已探明的地片 → 在右侧查看<em>岁入</em>与<em>洪 / 涝 / 旱</em>三险，消耗<em>治理力</em>行事；点错了可按 <span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 或侧栏「↶ 撤销上一步」回退（每幕内有效）；</li>
+          <li>点击底部「演进 · 下一时代」（或按 <span class="kbd">Enter</span>），结算岁入、户口、天时与灾伤，进入下一幕；</li>
+          <li>每逢关键年代，会有史事请你在两条道路间抉择。</li>
+        </ul>
+        <h3>数值怎么读</h3>
+        <ul>
+          <li><em>岁入</em> = 潜力 ×（1 − 常年损减）。三险条分别表示洪水、内涝、干旱所造成的期望损失比例，已计入堤防之护。</li>
+          <li><em>余粮率</em> = 岁入 ÷ 口粮所需（每万人每回合耗粮 0.12）。余粮率长期低于 100%，人口便会因饥馑而减。</li>
+          <li><em>治理力</em> 每回合回满，不累积；聚落每级 +0.35，调查每级 +0.2。考古调查每级仅耗 <em>1 力</em>——若有 1 点余力，正好去做调查；但须本区已有聚落，且五区皆有邑、皆精查，文录方得满分。</li>
+        </ul>
+        <h3>三条反馈链</h3>
+        <ul>
+          <li><em>围圩 → 蓄洪减少 → 洪水增高：</em>每座圩田都会减少流域蓄洪之量，抬高全流域的洪水放大系数。圩田越多，大家的水患都更重。</li>
+          <li><em>堤防失修 → 决口 → 圩田废弃：</em>堤防每回合自然损耗；低至 15 即溃。用「岁修」可一举加固全区堤堰并堵复决口。决口之圩一回合内不堵，即废弃为芦荡。</li>
+          <li><em>陂塘与调查：</em>陂塘显著抗旱，水田离水远时尤其要紧；「考古调查」可辨明隐伏土性（淤 / 黏 / 泥）、减缓堤耗，并决定终卷「文录」之绩。</li>
+          <li><em>聚落与开拓：</em>立邑、升格、垦田都需要治理力——先扩辖域还是先精耕，是每一卷的取舍。</li>
+        </ul>
+        <h3>终卷三维</h3>
+        <ul>
+          <li><em>生民</em>（人口）、<em>永续</em>（平均余粮、灾伤、决口、存留湿地）、<em>文录</em>（五区调查）。</li>
+          <li>只求人口而不顾水与记载，或许能得「圩田帝国」或「富庶水乡·史笔未书」；什么都不做，则成「泽畔小邦」。</li>
+        </ul>
+        <div class="m-actions"><button class="btn-main" id="helpClose">知道了</button></div>
+      </div>`);
+    $('#helpClose').addEventListener('click', closeModal);
+  }
+
+  // ------------------------------------------------------------ 回合推进
+  function endTurn() {
+    if (!G || G.ended || modalOpen) return;
+    undoStack = [];
+    const rep = S.endTurn(G);
+    if (!rep) return;
+    lastRatio = rep.ratio;
+    G.lastReport = rep;
+    // 灾情闪烁
+    if (rep.flash && rep.flash.length) {
+      const now = performance.now();
+      const COLORS = { flood: 'rgba(110,205,235,A)', drought: 'rgba(240,175,80,A)', settle: 'rgba(246,96,74,A)' };
+      const seen = new Set();
+      for (const f0 of rep.flash) {
+        const kind = f0.kind || 'flood';
+        const key = f0.id + ':' + kind;
+        if (seen.has(key)) continue; seen.add(key);
+        fx.push({ id: f0.id, k: f0.k, color: COLORS[kind] || COLORS.flood, t0: now });
+      }
+      startFxLoop();
+    }
+    renderAll();
+    showReport(rep);
+  }
+  function startFxLoop() {
+    if (rafId) return;
+    const step = () => {
+      rafId = 0;
+      if (G) draw();
+      if (fx.length) { rafId = requestAnimationFrame(step); }
+    };
+    rafId = requestAnimationFrame(step);
+  }
+
+  // ------------------------------------------------------------ 开始界面
+  function showStart() {
+    G = null; sel = -1; hover = -1; fx = []; lastRatio = null; lastFinal = null; chosenOrigin = null;
+    const sv = loadSave();
+    const cards = S.ORIGINS.map(o => `
+      <div class="origin" data-origin="${o.id}">
+        <div class="o-ico">${o.id === 'rice' ? '禾' : o.id === 'forage' ? '渔' : '粟'}</div>
+        <h3>${o.name}</h3>
+        <div class="o-tag">${o.tag}</div>
+        <p>${o.desc}</p>
+        <div class="o-bonus">初始之利：${o.bonus}</div>
+      </div>`).join('');
+    $('#start').innerHTML = `
+      <div class="start-inner">
+        <div class="start-kicker">长 江 中 下 游 · 距 今 一 万 年 — 公 元 1500 年</div>
+        <h1 class="start-title">泽国长卷</h1>
+        <div class="start-sub">水 与 人 的 万 年 相 互 塑 造</div>
+        <p class="start-lead">江水自西陵峡奔出，漫过荆江的曲流，汇洞庭、注鄱阳，在太湖与三角洲归海。一万年间，你的先民在洪水的间隙里种下第一株稻，又在湖滨筑起第一道堤。此后每一锹土，都会改变来年水往哪里去——水改了道，人又得重新学着与水相处。你将以「流域治理者」之眼，在三千年里安排垦殖、陂塘、圩田与聚落，看每一次抉择如何在后世回响。落笔之后，先民将在五区之中<strong style="color:var(--gold2);font-weight:500">随机择一处水滨立邑</strong>——四野皆在云雾之中，唯有聚落及其视野所及，方能探明、开垦。</p>
+        <div class="origins">${cards}</div>
+        <div class="start-foot">
+          <span class="origin-hint" id="originHint">选择你的先民，落笔开卷</span>
+          <button class="big" id="btnStart" disabled>落笔开卷</button>
+        </div>
+        ${sv ? `<div class="continue-row"><button class="btn-continue" id="btnContinue">继续上卷 · 第 ${Math.min(sv.st.turn + 1, S.TURNS.length)} 幕 · 人口 ${sv.st.pop.toFixed(0)} 万（${sv.st.origin.name}）</button></div>` : ''}
+        <div class="start-note">核心机制：水文约束（洪 · 涝 · 旱） × 人类改造（田 · 堤 · 塘 · 圩） × 跨期反馈（蓄洪减少、堤防失修、聚落兴废）<br>每卷出生点随机 · 聚落辖域之内方可开垦 · 唯有聚落视野能揭开迷雾</div>
+      </div>`;
+    $('#start').classList.remove('hide');
+    document.querySelectorAll('.origin').forEach(el => {
+      el.addEventListener('click', () => {
+        chosenOrigin = el.dataset.origin;
+        document.querySelectorAll('.origin').forEach(o => o.classList.toggle('sel', o === el));
+        $('#btnStart').disabled = false;
+        const o = S.originById(chosenOrigin);
+        $('#originHint').textContent = `已择：${o.name} · ${o.bonus}`;
+      });
+    });
+    $('#btnStart').addEventListener('click', () => {
+      if (!chosenOrigin) return;
+      beginGame(chosenOrigin);
+    });
+    const cbtn = $('#btnContinue');
+    if (cbtn && sv) cbtn.addEventListener('click', () => resumeGame(sv));
+    $('#modalRoot').classList.remove('show');
+    $('#modalRoot').innerHTML = '';
+    modalOpen = false;
+    computeGeo();
+    drawStartBackdrop();
+  }
+
+  function resumeGame(sv) {
+    undoStack = [];
+    G = sv.st; sel = (sv.sel != null && G.tiles[sv.sel]) ? sv.sel : -1; hover = -1;
+    lastRatio = (sv.lastRatio === undefined ? null : sv.lastRatio); lastFinal = null; fx = []; layer = 'terrain';
+    $('#start').classList.add('hide');
+    document.querySelectorAll('.layer-btn').forEach(x => x.classList.toggle('on', x.dataset.layer === layer));
+    renderLegend();
+    renderAll();
+    toast(`续卷：第 ${G.turn + 1} 幕`);
+  }
+
+  function beginGame(originId) {
+    $('#start').classList.add('hide');
+    clearSave();
+    undoStack = [];
+    G = S.createGame(originId, (Date.now() % 2147483647) || 20261228);
+    sel = -1; hover = -1; layer = 'terrain'; fx = []; lastRatio = null; lastFinal = null;
+    // 默认选中落邑之地
+    const sp = G.tiles.find(t => t.settle > 0);
+    if (sp) sel = sp.id;
+    document.querySelectorAll('.layer-btn').forEach(x => x.classList.toggle('on', x.dataset.layer === layer));
+    renderLegend();
+    renderAll();
+    if (sp) {
+      const where = S.REGIONS[sp.region].name + '·' + S.TERRAIN_NAMES[sp.terrain];
+      setTimeout(() => toast(`先民随机择地，立邑于 ${where}：辖域内可开垦，视野边缘的荒地可「立邑」拓土`), 350);
+    }
+  }
+
+  // ------------------------------------------------------------ 事件绑定 & 启动
+  function bind() {
+    buildLayerBar();
+    renderLegend();
+    $('#btnEnd').addEventListener('click', endTurn);
+    $('#btnHelp').addEventListener('click', () => { if (!$('#start').classList.contains('hide')) return; showHelp(); });
+    $('#ticker').addEventListener('click', e => {
+      if (!e.target.closest('#warnBtn') || !G) return;
+      const danger = G.tiles.filter(t => t.use === 'polder' && (t.breached || t.dike < 22))
+        .sort((a, b) => (a.breached ? 0 : a.dike) - (b.breached ? 0 : b.dike));
+      if (danger.length) { sel = danger[0].id; renderAll(); }
+    });
+    $('#btnRestart').addEventListener('click', () => {
+      if (!G) return;
+      if (!confirm('重开一卷？当前进度将不保存。')) return;
+      closeModal();
+      clearSave();
+      showStart();
+    });
+    window.addEventListener('resize', () => {
+      computeGeo();
+      if (G) draw();
+    });
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && modalOpen && document.querySelector('.modal.help')) closeModal();
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+        if (!modalOpen && G && undoStack.length) { e.preventDefault(); doUndo(); }
+        return;
+      }
+      if (e.key === 'Enter' && document.activeElement === document.body) {
+        if (modalOpen) {
+          const b = document.querySelector('#repNext, #helpClose');
+          if (b) { e.preventDefault(); b.click(); }
+        } else if (G && !G.ended) { e.preventDefault(); endTurn(); }
+      }
+    });
+    // 初始化画布尺寸
+    computeGeo();
+    drawStartBackdrop();
+  }
+
+  // 开始界面背后的淡地图（装饰）
+  function drawStartBackdrop() {
+    if (!geo) return;
+    const tmp = S.createGame('rice', 20261228);
+    const { dpr, sc, ox, oy } = geo;
+    // 让地图铺满整个窗口的左上区域
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cvs.width, cvs.height);
+    ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * ox, dpr * oy);
+    ctx.globalAlpha = 0.9;
+    for (const t of tmp.tiles) {
+      let col = t.use === 'wetland' || t.terrain === 'W' ? '#103746' : WILD_COL[t.terrain];
+      ctx.fillStyle = col;
+      hexPath(t.x, t.y, S.SIZE - 1); ctx.fill();
+      ctx.strokeStyle = 'rgba(4,10,8,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    const pts = S.RIVER_PATH.map(([r, c]) => ({ x: rcTileFor(tmp, r, c).x, y: rcTileFor(tmp, r, c).y }));
+    ctx.lineCap = 'round';
+    for (const [w, c] of [[16, 'rgba(70,175,205,0.08)'], [8, 'rgba(76,185,214,0.20)'], [3.4, '#4ba9bf']]) {
+      smoothPath(pts); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function rcTileFor(g, r, c) { return g.tiles[r * S.COLS + c]; }
+
+  bind();
+  showStart();
+  window.__ZEGUO__ = { get state() { return G; }, get layer() { return layer; } };
+  window.addEventListener('resize', () => { if (!G) drawStartBackdrop(); });
+})();
+
+</script>
+</body>
+</html>
