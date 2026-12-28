@@ -18,6 +18,8 @@ const os = require('os');
   await page.click('.origin[data-origin="rice"]');
   await page.click('#btnStart');
   await page.waitForTimeout(750);
+  // 新局开头的「开卷指引」先关掉（专门回归见 e2e_intro.js）
+  if (await page.locator('#introGo').count()) { await page.click('#introGo'); await page.waitForTimeout(240); }
 
   const G = () => page.evaluate(() => { const g = window.__ZEGUO__.state; return g ? { turn: g.turn, gp: g.gp, pop: +g.pop.toFixed(1), ended: g.ended } : null; });
 

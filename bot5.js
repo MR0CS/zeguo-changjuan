@@ -15,6 +15,8 @@ const path = require('path');
   await page.click(`.origin[data-origin="${ORIGIN}"]`);
   await page.click('#btnStart');
   await page.waitForTimeout(600);
+  // 新局开头的「开卷指引」先关掉（专门回归见 e2e_intro.js）
+  if (await page.locator('#introGo').count()) { await page.click('#introGo'); await page.waitForTimeout(240); }
 
   const { choose: chooseFn } = require('./play.js');
   const CHOOSE_SRC = chooseFn.toString();

@@ -16,6 +16,8 @@ const path = require('path');
   await page.click('.origin[data-origin="rice"]');
   await page.click('#btnStart');
   await page.waitForTimeout(800);
+  // 新局开头的「开卷指引」先关掉（专门回归见 e2e_intro.js）
+  if (await page.locator('#introGo').count()) { await page.click('#introGo'); await page.waitForTimeout(240); }
 
   const layout = await page.evaluate(() => {
     const r = el => { const b = el.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) }; };

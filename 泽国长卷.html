@@ -810,6 +810,89 @@ body.font-lg #mapHint{font-size:12px;}
   #modalRoot.scene .modal.event .m-title{font-size:20px;}
 }
 
+/* ---------------- 开卷指引：新局开始时的醒目弹窗（目标 + 简要操作） ---------------- */
+.modal.intro{
+  width:min(740px,94vw);padding:22px 28px 20px;border-color:rgba(217,164,65,.6);
+  box-shadow:0 30px 90px rgba(0,0,0,.7), 0 0 48px rgba(217,164,65,.10), inset 0 1px 0 rgba(240,199,109,.22);
+}
+.modal.intro::before{height:2px;background:linear-gradient(90deg,transparent,rgba(240,199,109,.95),transparent);}
+.intro-head{display:flex;align-items:center;gap:14px;margin-bottom:10px;}
+.intro-emblem{
+  flex:0 0 auto;width:46px;height:46px;border:1.5px solid var(--gold);border-radius:3px;color:var(--gold2);
+  font-family:var(--serif);font-size:15px;line-height:1.15;letter-spacing:.08em;display:grid;place-items:center;text-align:center;
+  writing-mode:vertical-rl;background:rgba(217,164,65,.08);box-shadow:0 0 0 1px rgba(217,164,65,.18) inset;
+}
+.intro-head .m-kicker{margin-bottom:5px;}
+.modal.intro .m-title{margin:0;font-size:25px;color:#f6ecd3;}
+.intro-goal{border:1px solid rgba(217,164,65,.34);background:rgba(217,164,65,.055);border-radius:3px;padding:10px 13px 9px;margin:10px 0 9px;}
+.ig-title{font-size:11px;letter-spacing:.24em;color:var(--gold);margin-bottom:5px;}
+.intro-goal p{font-size:12.5px;line-height:1.8;color:#d2ccba;margin:0 0 7px;}
+.intro-goal p b{color:var(--gold2);font-weight:600;}
+.ig-scores{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:7px 0;}
+.ig-scores>div{background:rgba(9,18,15,.62);border:1px solid var(--line);border-radius:2px;padding:7px 9px;}
+.ig-scores b{display:block;font-family:var(--serif);font-size:14.5px;color:#f0e2bf;letter-spacing:.04em;}
+.ig-scores span{display:block;font-size:11px;color:var(--muted);line-height:1.5;margin-top:2px;}
+.ig-grade{font-size:11.5px !important;color:var(--muted) !important;line-height:1.65 !important;margin:0 !important;}
+.intro-steps{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.is-item{display:flex;gap:9px;align-items:flex-start;background:rgba(9,18,15,.5);border:1px solid var(--line);border-radius:2px;padding:8px 10px;}
+.is-item>i{
+  flex:0 0 20px;height:20px;border-radius:50%;border:1px solid rgba(217,164,65,.55);color:var(--gold2);
+  font-style:normal;font-size:11.5px;display:grid;place-items:center;margin-top:1px;font-family:var(--serif);
+}
+.is-item>div{font-size:12px;line-height:1.75;color:#c9c2b0;}
+.is-item b{color:#f0e8d2;font-weight:600;letter-spacing:.06em;}
+.intro-here{margin:9px 0 8px;padding:8px 11px;border-left:2px solid var(--gold);background:rgba(9,18,15,.55);border-radius:0 2px 2px 0;font-size:12px;line-height:1.75;color:#c9c2b0;}
+.intro-here b{color:var(--gold2);font-weight:600;}
+.intro-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px;}
+.intro-never{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;color:var(--dim);cursor:pointer;line-height:1.5;}
+.intro-never input{appearance:none;-webkit-appearance:none;width:15px;height:15px;flex:0 0 15px;margin:0;border:1px solid var(--line2);border-radius:2px;background:#0e1a16;position:relative;cursor:pointer;}
+.intro-never input:checked{border-color:var(--gold);background:rgba(217,164,65,.18);}
+.intro-never input:checked::after{content:/✓/;position:absolute;left:2px;top:-3px;font-size:13px;color:var(--gold2);line-height:1;}/n.intro-never input:focus-visible{outline:1px solid rgba(217,164,65,.6);outline-offset:2px;}
+.intro-never .nv-short{display:none;}
+.intro-foot .m-actions{margin:0 0 0 auto;flex-wrap:wrap;}
+.intro-foot .btn-main{padding:10px 24px;font-size:15px;}
+
+/* 关闭开卷指引后：起步清单与「演进 · 下一幕」各闪两下金边 */
+@keyframes guidePulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(240,199,109,0);}
+  22%{box-shadow:0 0 0 3px rgba(240,199,109,.62), 0 0 22px rgba(240,199,109,.38);}
+  50%{box-shadow:0 0 0 1px rgba(240,199,109,.22), 0 0 8px rgba(240,199,109,.15);}
+  76%{box-shadow:0 0 0 3px rgba(240,199,109,.5), 0 0 18px rgba(240,199,109,.3);}
+}
+.guide-pulse{animation:guidePulse 2.6s ease-out 1;border-radius:3px;}
+
+body.font-lg .intro-goal p,body.font-lg .is-item>div,body.font-lg .intro-here,body.font-lg .intro-goal .ig-grade{font-size:13.5px !important;}
+body.font-lg .ig-scores span,body.font-lg .intro-never{font-size:12.5px;}
+body.font-lg .ig-scores b{font-size:16px;}
+
+@media (max-width: 820px){
+  .modal.intro{padding:12px 12px 10px;}
+  .intro-head{gap:9px;margin-bottom:6px;}
+  .intro-emblem{width:34px;height:34px;font-size:12px;}
+  .intro-head .m-kicker{margin-bottom:3px;font-size:10px;}
+  .modal.intro .m-title{font-size:18px;}
+  .intro-goal{padding:7px 9px 6px;margin:7px 0 6px;}
+  .intro-goal p{font-size:11.5px;line-height:1.62;margin-bottom:5px;}
+  .ig-title{margin-bottom:3px;font-size:10px;}
+  .ig-scores{gap:4px;margin:4px 0;}
+  .ig-scores>div{padding:4px 6px;}
+  .ig-scores b{font-size:12px;}
+  .ig-scores span{font-size:9.5px;line-height:1.4;}
+  .ig-grade{font-size:10.5px !important;line-height:1.5 !important;}
+  .intro-steps{grid-template-columns:1fr;gap:5px;}
+  .is-item{padding:6px 8px;gap:7px;}
+  .is-item>i{flex:0 0 18px;height:18px;font-size:10.5px;}
+  .is-item>div{font-size:11.5px;line-height:1.62;}
+  .intro-here{margin:6px 0 6px;padding:6px 9px;font-size:11.5px;line-height:1.62;}
+  .intro-foot{flex-direction:column;align-items:stretch;gap:6px;margin-top:4px;}
+  .intro-never{font-size:10.5px;}
+  .intro-never .nv-long{display:none;}
+  .intro-never .nv-short{display:inline;}
+  .intro-foot .m-actions{margin:0;justify-content:flex-end;gap:7px;}
+  .intro-foot .btn-main{padding:8px 16px;font-size:13.5px;}
+  .intro-foot .btn-ghost2{padding:8px 12px;font-size:12px;}
+}
+
 </style>
 </head>
 <body>
@@ -839,6 +922,7 @@ body.font-lg #mapHint{font-size:12px;}
       <button class="ghost" id="btnMore" aria-haspopup="true" title="字号 / 音效">更多 ▾</button>
       <button class="ghost" id="btnRestart">重开</button>
       <div id="hudMenu" class="hud-menu" hidden>
+        <button type="button" class="hm-row" id="hmIntro"><span>开卷指引</span><b>重看</b></button>
         <button type="button" class="hm-row" id="hmFont"><span>字号</span><b id="hmFontVal">标准</b></button>
         <button type="button" class="hm-row" id="hmSound"><span>音效</span><b id="hmSoundVal">关</b></button>
         <div class="hm-note">1–4 切图层 · H 玩法 · +/−/0 缩放 · Enter 演进 · Esc 关闭弹窗</div>
@@ -2304,10 +2388,11 @@ body.font-lg #mapHint{font-size:12px;}
   const f2 = v => (Math.round(v * 100) / 100).toFixed(2);
 
   // ------------------------------------------------------------ 界面偏好：字号 / 音效（记在 localStorage，「更多」菜单里切换）
-  let fontLarge = false, soundOn = false, audioCtx = null;
+  let fontLarge = false, soundOn = false, audioCtx = null, introOff = false;
   try {
     fontLarge = localStorage.getItem('zeguo.changjuan.font.v1') === '1';
     soundOn = localStorage.getItem('zeguo.changjuan.sound.v1') === '1';
+    introOff = localStorage.getItem('zeguo.changjuan.intro.v1') === 'off';
   } catch (e) { /* 忽略隐私模式 */ }
   function applyFont() { document.body.classList.toggle('font-lg', fontLarge); }
   function refreshMenu() {
@@ -3801,11 +3886,13 @@ body.font-lg #mapHint{font-size:12px;}
   }
   function closeModal() {
     modalOpen = false;
+    const closedIntro = !!document.querySelector('.modal.intro');
     sceneMark = null;
     const mr = $('#modalRoot');
     mr.className = '';
     mr.innerHTML = '';
     renderHUD();
+    if (closedIntro) pulseGuides();
   }
 
   function showReport(rep) {
@@ -4177,6 +4264,7 @@ body.font-lg #mapHint{font-size:12px;}
             <li><em>史事</em>：每逢关键年代，会有史事请你在两条道路间抉择。弹窗会先把镜头带到<em>现场</em>——相关子区的辖域、田亩、邑数与岁入列在「现场」栏里；若某一选择会淹没地块（如「舍南保北」），将受波及的地片会以<em>虚线橙圈</em>标出。</li>
             <li><em>预计余粮</em>：顶栏「余粮」显示本幕<em>预计</em>余粮率（数字前标「预」），由当前辖域田亩的期望岁入算出；结算后以实收为准。低于 97% 时底栏预警「恐闹饥荒」。</li>
             <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；底栏「史录」查编年；顶栏「城邑」列出诸邑。</li>
+            <li><em>开卷指引</em>　每启新卷，落笔之后会先弹出「开卷指引」：一屏写明<em>目标</em>（三维计分、等第、六种品题）与<em>四步操作</em>（点地片 / 花治理力 / 看余粮 / 演进），并点出本卷立邑之地。按 <span class="kbd">Enter</span> 或「开始经营」即可开打，关闭后「起步三事」与「演进」各闪两下金边。勾选「以后开卷不再自动弹出」可免去，随时在「更多 ▾ → 开卷指引」重看。</li>
             <li><em>起步清单</em>：头三幕侧栏上方有一张「起步三事」小清单——垦一块田、做一次调查、演进到下一幕；做完一项勾一项，三项皆成即自动消失，也可点「收起」。</li>
           </ul>
         </section>
@@ -4319,6 +4407,66 @@ body.font-lg #mapHint{font-size:12px;}
       sel = id; ensureVisible(G.tiles[id]); renderAll();
       toast(`已至 ${S.tileLabel(G.tiles[id])}（${'ⅠⅡⅢ'.charAt(clamp(G.tiles[id].settle - 1, 0, 2))} 级聚落）`);
     }));
+  }
+
+  // ------------------------------------------------------------ 开卷指引（新局开始时的醒目弹窗：目标 + 简要操作）
+  // 关闭指引后，起步清单与「演进 · 下一幕」各闪两下金边，把视线引到下一步
+  function pulseGuides() {
+    ['#side .first-steps', '#btnEnd'].forEach(sel => {
+      const el = document.querySelector(sel);
+      if (!el) return;
+      el.classList.remove('guide-pulse');
+      void el.offsetWidth; // 重启 CSS 动画
+      el.classList.add('guide-pulse');
+      setTimeout(() => el.classList.remove('guide-pulse'), 3400);
+    });
+  }
+  function showIntro() {
+    if (!G) return;
+    const sp = G.tiles.find(t => t.settle > 0) || G.tiles[G.spawnId];
+    const where = sp ? `${S.REGIONS[sp.region].name} · ${S.TERRAIN_NAMES[sp.terrain]}` : '水滨';
+    const ringN = sp ? G.tiles.filter(t => S.isOwned(G, t)).length : 7;
+    openModal(`
+      <div class="modal intro">
+        <div class="intro-head">
+          <div class="intro-emblem">卷首</div>
+          <div>
+            <div class="m-kicker">开 卷 指 引 · 三 十 幕 · 六 时 代</div>
+            <h2 class="m-title">先看这里：目标与操作</h2>
+          </div>
+        </div>
+        <div class="intro-goal">
+          <div class="ig-title">你 的 目 标</div>
+          <p>经营长江中下游，从距今一万年走到公元 1500 年（<b>30 幕</b>）。让户口滋长、仓廪充实，同时守住堤防与湖泽、把五区考古调查做满——终卷按三维评等第：</p>
+          <div class="ig-scores">
+            <div><b>生民 40%</b><span>终卷人口 · 850 万满分</span></div>
+            <div><b>永续 30%</b><span>余粮 45% · 安危 30% · 湿地 25%</span></div>
+            <div><b>文录 30%</b><span>五区考古调查 · 10 级满分</span></div>
+          </div>
+          <p class="ig-grade">甲 ≥ 82　·　乙 ≥ 66　·　丙 ≥ 48　·　丁 ＜ 48　→　六种结局品题之一（鱼米之乡 / 圩田帝国 / 泽畔小邦 / 富庶水乡 / 淤沙故道 / 水乡岁晚）</p>
+        </div>
+        <div class="intro-steps">
+          <div class="is-item"><i>1</i><div><b>点地片</b>　点地图上<b>金线以内</b>（你的辖域）已探明的地片，右侧列出可行之策与三险。</div></div>
+          <div class="is-item"><i>2</i><div><b>花治理力</b>　每幕回满、不累积：垦田 2 · 渔采 1 · 陂塘 2 · 围圩 4 · 筑堤 2 · 立邑 3 · 升格 2 · 还湖 1；<b>考古调查只耗 1 力</b>，余 1 力正好去查。</div></div>
+          <div class="is-item"><i>3</i><div><b>看余粮</b>　顶栏「余粮」带「预」字＝本幕<b>预计</b>余粮率，随行动即时变；低于 97% 底栏会报警。悬停顶栏四项与「游戏目标？」可读明细。</div></div>
+          <div class="is-item"><i>4</i><div><b>演进</b>　点底栏「演进 · 下一幕」或按 <b>Enter</b> 结算岁入与天时；余力未用会先问一句，误点可「回退此幕」。</div></div>
+        </div>
+        <div class="intro-here"><b>此刻</b>　先民已在 <b>${where}</b> 立邑：金线以内 <b>${ringN} 格</b>可开垦；视野边缘的荒地可「立邑」（3 力）拓土。侧栏上方的「<b>起步三事</b>」会带你走完头三幕。</div>
+        <div class="intro-foot">
+          <label class="intro-never"><input type="checkbox" id="introNever"${introOff ? ' checked' : ''}><span class="nv-long">以后开卷不再自动弹出（可在「更多 ▾ → 开卷指引」重看）</span><span class="nv-short">以后开卷不再自动弹出</span></label>
+          <div class="m-actions">
+            <button class="btn-ghost2" id="introHelp">细看玩法</button>
+            <button class="btn-main" id="introGo">开始经营 →</button>
+          </div>
+        </div>
+      </div>`);
+    $('#introGo').addEventListener('click', closeModal);
+    $('#introHelp').addEventListener('click', () => showHelp('quick'));
+    const cb = $('#introNever');
+    if (cb) cb.addEventListener('change', () => {
+      introOff = cb.checked;
+      try { localStorage.setItem('zeguo.changjuan.intro.v1', introOff ? 'off' : 'on'); } catch (e) { /* 忽略 */ }
+    });
   }
 
   // ------------------------------------------------------------ 存档 · 读档（手动三槽 + 导出 / 导入）
@@ -4521,7 +4669,12 @@ body.font-lg #mapHint{font-size:12px;}
     renderAll();
     if (sp) {
       const where = S.REGIONS[sp.region].name + '·' + S.TERRAIN_NAMES[sp.terrain];
-      setTimeout(() => toast(`先民随机择地，立邑于 ${where}：辖域内可开垦，视野边缘的荒地可「立邑」拓土`), 350);
+      if (!introOff) {
+        // 新局开头：稍候片刻（让镜头与地图先落定）弹出「开卷指引」
+        setTimeout(() => { if (G && G.turn === 0 && !G.ended && !modalOpen) showIntro(); }, 340);
+      } else {
+        setTimeout(() => toast(`先民随机择地，立邑于 ${where}：辖域内可开垦，视野边缘的荒地可「立邑」拓土`), 350);
+      }
     }
   }
 
@@ -4542,6 +4695,7 @@ body.font-lg #mapHint{font-size:12px;}
     const menu = $('#hudMenu');
     $('#btnMore').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; });
     document.addEventListener('click', e => { if (menu && !menu.hidden && !e.target.closest('#hudMenu') && !e.target.closest('#btnMore')) menu.hidden = true; });
+    $('#hmIntro').addEventListener('click', () => { menu.hidden = true; if (G) showIntro(); });
     $('#hmFont').addEventListener('click', () => {
       fontLarge = !fontLarge;
       try { localStorage.setItem('zeguo.changjuan.font.v1', fontLarge ? '1' : '0'); } catch (e) { /* 忽略 */ }
@@ -4600,7 +4754,7 @@ body.font-lg #mapHint{font-size:12px;}
       if (e.key === 'Escape') {
         if (menu && !menu.hidden) { menu.hidden = true; return; }
         if (modalOpen) {
-          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves')) { e.preventDefault(); closeModal(); return; }
+          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro')) { e.preventDefault(); closeModal(); return; }
         }
       }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
@@ -4610,7 +4764,7 @@ body.font-lg #mapHint{font-size:12px;}
       if (e.key === 'Enter' && document.activeElement === document.body) {
         if (modalOpen) {
           const cf = document.querySelector('.modal.confirm');
-          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose');
+          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose, #introGo');
           if (b) { e.preventDefault(); b.click(); }
         } else if (G && !G.ended) { e.preventDefault(); endTurn(); }
       }

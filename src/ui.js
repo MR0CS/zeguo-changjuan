@@ -164,10 +164,11 @@
   const f2 = v => (Math.round(v * 100) / 100).toFixed(2);
 
   // ------------------------------------------------------------ 界面偏好：字号 / 音效（记在 localStorage，「更多」菜单里切换）
-  let fontLarge = false, soundOn = false, audioCtx = null;
+  let fontLarge = false, soundOn = false, audioCtx = null, introOff = false;
   try {
     fontLarge = localStorage.getItem('zeguo.changjuan.font.v1') === '1';
     soundOn = localStorage.getItem('zeguo.changjuan.sound.v1') === '1';
+    introOff = localStorage.getItem('zeguo.changjuan.intro.v1') === 'off';
   } catch (e) { /* 忽略隐私模式 */ }
   function applyFont() { document.body.classList.toggle('font-lg', fontLarge); }
   function refreshMenu() {
@@ -1661,11 +1662,13 @@
   }
   function closeModal() {
     modalOpen = false;
+    const closedIntro = !!document.querySelector('.modal.intro');
     sceneMark = null;
     const mr = $('#modalRoot');
     mr.className = '';
     mr.innerHTML = '';
     renderHUD();
+    if (closedIntro) pulseGuides();
   }
 
   function showReport(rep) {
@@ -2037,6 +2040,7 @@
             <li><em>史事</em>：每逢关键年代，会有史事请你在两条道路间抉择。弹窗会先把镜头带到<em>现场</em>——相关子区的辖域、田亩、邑数与岁入列在「现场」栏里；若某一选择会淹没地块（如「舍南保北」），将受波及的地片会以<em>虚线橙圈</em>标出。</li>
             <li><em>预计余粮</em>：顶栏「余粮」显示本幕<em>预计</em>余粮率（数字前标「预」），由当前辖域田亩的期望岁入算出；结算后以实收为准。低于 97% 时底栏预警「恐闹饥荒」。</li>
             <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；底栏「史录」查编年；顶栏「城邑」列出诸邑。</li>
+            <li><em>开卷指引</em>　每启新卷，落笔之后会先弹出「开卷指引」：一屏写明<em>目标</em>（三维计分、等第、六种品题）与<em>四步操作</em>（点地片 / 花治理力 / 看余粮 / 演进），并点出本卷立邑之地。按 <span class="kbd">Enter</span> 或「开始经营」即可开打，关闭后「起步三事」与「演进」各闪两下金边。勾选「以后开卷不再自动弹出」可免去，随时在「更多 ▾ → 开卷指引」重看。</li>
             <li><em>起步清单</em>：头三幕侧栏上方有一张「起步三事」小清单——垦一块田、做一次调查、演进到下一幕；做完一项勾一项，三项皆成即自动消失，也可点「收起」。</li>
           </ul>
         </section>
@@ -2179,6 +2183,66 @@
       sel = id; ensureVisible(G.tiles[id]); renderAll();
       toast(`已至 ${S.tileLabel(G.tiles[id])}（${'ⅠⅡⅢ'.charAt(clamp(G.tiles[id].settle - 1, 0, 2))} 级聚落）`);
     }));
+  }
+
+  // ------------------------------------------------------------ 开卷指引（新局开始时的醒目弹窗：目标 + 简要操作）
+  // 关闭指引后，起步清单与「演进 · 下一幕」各闪两下金边，把视线引到下一步
+  function pulseGuides() {
+    ['#side .first-steps', '#btnEnd'].forEach(sel => {
+      const el = document.querySelector(sel);
+      if (!el) return;
+      el.classList.remove('guide-pulse');
+      void el.offsetWidth; // 重启 CSS 动画
+      el.classList.add('guide-pulse');
+      setTimeout(() => el.classList.remove('guide-pulse'), 3400);
+    });
+  }
+  function showIntro() {
+    if (!G) return;
+    const sp = G.tiles.find(t => t.settle > 0) || G.tiles[G.spawnId];
+    const where = sp ? `${S.REGIONS[sp.region].name} · ${S.TERRAIN_NAMES[sp.terrain]}` : '水滨';
+    const ringN = sp ? G.tiles.filter(t => S.isOwned(G, t)).length : 7;
+    openModal(`
+      <div class="modal intro">
+        <div class="intro-head">
+          <div class="intro-emblem">卷首</div>
+          <div>
+            <div class="m-kicker">开 卷 指 引 · 三 十 幕 · 六 时 代</div>
+            <h2 class="m-title">先看这里：目标与操作</h2>
+          </div>
+        </div>
+        <div class="intro-goal">
+          <div class="ig-title">你 的 目 标</div>
+          <p>经营长江中下游，从距今一万年走到公元 1500 年（<b>30 幕</b>）。让户口滋长、仓廪充实，同时守住堤防与湖泽、把五区考古调查做满——终卷按三维评等第：</p>
+          <div class="ig-scores">
+            <div><b>生民 40%</b><span>终卷人口 · 850 万满分</span></div>
+            <div><b>永续 30%</b><span>余粮 45% · 安危 30% · 湿地 25%</span></div>
+            <div><b>文录 30%</b><span>五区考古调查 · 10 级满分</span></div>
+          </div>
+          <p class="ig-grade">甲 ≥ 82　·　乙 ≥ 66　·　丙 ≥ 48　·　丁 ＜ 48　→　六种结局品题之一（鱼米之乡 / 圩田帝国 / 泽畔小邦 / 富庶水乡 / 淤沙故道 / 水乡岁晚）</p>
+        </div>
+        <div class="intro-steps">
+          <div class="is-item"><i>1</i><div><b>点地片</b>　点地图上<b>金线以内</b>（你的辖域）已探明的地片，右侧列出可行之策与三险。</div></div>
+          <div class="is-item"><i>2</i><div><b>花治理力</b>　每幕回满、不累积：垦田 2 · 渔采 1 · 陂塘 2 · 围圩 4 · 筑堤 2 · 立邑 3 · 升格 2 · 还湖 1；<b>考古调查只耗 1 力</b>，余 1 力正好去查。</div></div>
+          <div class="is-item"><i>3</i><div><b>看余粮</b>　顶栏「余粮」带「预」字＝本幕<b>预计</b>余粮率，随行动即时变；低于 97% 底栏会报警。悬停顶栏四项与「游戏目标？」可读明细。</div></div>
+          <div class="is-item"><i>4</i><div><b>演进</b>　点底栏「演进 · 下一幕」或按 <b>Enter</b> 结算岁入与天时；余力未用会先问一句，误点可「回退此幕」。</div></div>
+        </div>
+        <div class="intro-here"><b>此刻</b>　先民已在 <b>${where}</b> 立邑：金线以内 <b>${ringN} 格</b>可开垦；视野边缘的荒地可「立邑」（3 力）拓土。侧栏上方的「<b>起步三事</b>」会带你走完头三幕。</div>
+        <div class="intro-foot">
+          <label class="intro-never"><input type="checkbox" id="introNever"${introOff ? ' checked' : ''}><span class="nv-long">以后开卷不再自动弹出（可在「更多 ▾ → 开卷指引」重看）</span><span class="nv-short">以后开卷不再自动弹出</span></label>
+          <div class="m-actions">
+            <button class="btn-ghost2" id="introHelp">细看玩法</button>
+            <button class="btn-main" id="introGo">开始经营 →</button>
+          </div>
+        </div>
+      </div>`);
+    $('#introGo').addEventListener('click', closeModal);
+    $('#introHelp').addEventListener('click', () => showHelp('quick'));
+    const cb = $('#introNever');
+    if (cb) cb.addEventListener('change', () => {
+      introOff = cb.checked;
+      try { localStorage.setItem('zeguo.changjuan.intro.v1', introOff ? 'off' : 'on'); } catch (e) { /* 忽略 */ }
+    });
   }
 
   // ------------------------------------------------------------ 存档 · 读档（手动三槽 + 导出 / 导入）
@@ -2381,7 +2445,12 @@
     renderAll();
     if (sp) {
       const where = S.REGIONS[sp.region].name + '·' + S.TERRAIN_NAMES[sp.terrain];
-      setTimeout(() => toast(`先民随机择地，立邑于 ${where}：辖域内可开垦，视野边缘的荒地可「立邑」拓土`), 350);
+      if (!introOff) {
+        // 新局开头：稍候片刻（让镜头与地图先落定）弹出「开卷指引」
+        setTimeout(() => { if (G && G.turn === 0 && !G.ended && !modalOpen) showIntro(); }, 340);
+      } else {
+        setTimeout(() => toast(`先民随机择地，立邑于 ${where}：辖域内可开垦，视野边缘的荒地可「立邑」拓土`), 350);
+      }
     }
   }
 
@@ -2402,6 +2471,7 @@
     const menu = $('#hudMenu');
     $('#btnMore').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; });
     document.addEventListener('click', e => { if (menu && !menu.hidden && !e.target.closest('#hudMenu') && !e.target.closest('#btnMore')) menu.hidden = true; });
+    $('#hmIntro').addEventListener('click', () => { menu.hidden = true; if (G) showIntro(); });
     $('#hmFont').addEventListener('click', () => {
       fontLarge = !fontLarge;
       try { localStorage.setItem('zeguo.changjuan.font.v1', fontLarge ? '1' : '0'); } catch (e) { /* 忽略 */ }
@@ -2460,7 +2530,7 @@
       if (e.key === 'Escape') {
         if (menu && !menu.hidden) { menu.hidden = true; return; }
         if (modalOpen) {
-          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves')) { e.preventDefault(); closeModal(); return; }
+          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro')) { e.preventDefault(); closeModal(); return; }
         }
       }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
@@ -2470,7 +2540,7 @@
       if (e.key === 'Enter' && document.activeElement === document.body) {
         if (modalOpen) {
           const cf = document.querySelector('.modal.confirm');
-          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose');
+          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose, #introGo');
           if (b) { e.preventDefault(); b.click(); }
         } else if (G && !G.ended) { e.preventDefault(); endTurn(); }
       }
