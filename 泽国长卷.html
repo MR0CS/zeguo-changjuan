@@ -999,6 +999,72 @@ body.font-lg .md-item b{font-size:14.5px;}
   .md-grid{grid-template-columns:repeat(2,1fr);gap:5px;}
 }
 
+/* ---------------- 下一轮：蓄洪读数 / 史事「此刻」 / 历代长卷 ---------------- */
+.storage-line{font-size:11px;color:#9fc7d6;margin-top:5px;letter-spacing:.02em;line-height:1.6;}
+.storage-line b{color:#cfe9f2;font-weight:600;}
+.storage-line.good{color:#9fd0a8;}
+.storage-line.good b{color:#c6efcd;}
+body.font-lg .storage-line{font-size:12.5px;}
+
+/* 史事「此刻」：把玩家自己的邑名与家底写进弹窗 */
+.ev-echo{
+  margin:0 0 8px;padding:6px 10px 6px 10px;border-left:2px solid rgba(143,190,114,.7);
+  background:rgba(9,18,15,.5);border-radius:0 2px 2px 0;font-size:12.5px;line-height:1.75;color:#c9c2b0;
+}
+.ev-echo b{color:#9fd07f;font-weight:600;letter-spacing:.14em;margin-right:8px;font-size:11px;}
+body.font-lg .ev-echo{font-size:14px;}
+
+/* 勋记：往卷已得（本卷未得） */
+.md-item.ever{border-style:dashed;border-color:rgba(217,164,65,.4);background:rgba(217,164,65,.035);}
+.md-item.ever b{color:#b8ab88;}
+.md-item.ever span{color:#8e8a76;}
+
+/* 终卷：历代长卷 */
+.end-records{text-align:left;margin:16px 0 4px;}
+.rec-strip{display:flex;flex-wrap:wrap;gap:6px;}
+.rec-item{
+  display:flex;flex-direction:column;gap:1px;min-width:96px;padding:5px 9px;border:1px solid var(--line);
+  background:rgba(9,18,15,.55);border-radius:2px;line-height:1.35;
+}
+.rec-item b{font-family:var(--serif);font-size:13px;color:#cfc9b6;letter-spacing:.04em;font-weight:600;}
+.rec-item em{font-style:normal;font-size:10.5px;color:var(--dim);}
+.rec-item.cur{border-color:var(--gold);background:rgba(217,164,65,.09);}
+.rec-item.cur b{color:var(--gold2);}
+.rec-cmp{font-size:12px;color:#b9b3a2;line-height:1.7;margin-top:8px;}
+.rec-cmp b{color:var(--gold2);font-family:var(--serif);font-size:14px;}
+
+/* 历代长卷弹窗 */
+.modal.records{width:min(660px,94vw);}
+.rec-sub{font-size:11.5px;color:var(--muted);line-height:1.7;margin:2px 0 8px;}
+.rec-list{max-height:52vh;overflow-y:auto;padding-right:4px;}
+.rec-row{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:rgba(9,18,15,.55);border-radius:2px;padding:8px 10px;margin-top:6px;}
+.rec-seal{
+  flex:0 0 30px;height:30px;border-radius:3px;display:grid;place-items:center;font-family:var(--serif);
+  font-size:17px;font-weight:600;border:1px solid rgba(217,164,65,.5);color:var(--gold2);background:rgba(217,164,65,.07);
+}
+.rec-seal.g-乙{border-color:rgba(143,190,114,.55);color:#a9d68d;background:rgba(143,190,114,.07);}
+.rec-seal.g-丙{border-color:var(--line2);color:#c9c2b0;background:rgba(9,18,15,.4);}
+.rec-seal.g-丁{border-color:var(--line2);color:#8f958c;background:rgba(9,18,15,.4);}
+.rec-main{flex:1 1 auto;min-width:0;}
+.rec-main b{display:block;font-family:var(--serif);font-size:13.5px;color:var(--ink);letter-spacing:.04em;}
+.rec-main em{display:block;font-style:normal;font-size:11px;color:var(--dim);margin-top:2px;line-height:1.5;}
+.rec-date{flex:0 0 auto;text-align:right;font-size:10.5px;color:var(--dim);line-height:1.5;}
+body.font-lg .rec-cmp, body.font-lg .rec-sub{font-size:13px;}
+body.font-lg .rec-item em, body.font-lg .rec-main em, body.font-lg .rec-date{font-size:12px;}
+
+/* 封面：历代战绩一行 */
+.start-records{font-size:11.5px;color:var(--dim);letter-spacing:.02em;line-height:1.6;text-align:center;}
+.start-records b{color:var(--gold2);font-family:var(--serif);font-size:13px;font-weight:600;}
+
+@media (max-width: 820px){
+  .rec-item{min-width:86px;padding:4px 7px;}
+  .rec-list{max-height:50vh;max-height:50dvh;}
+  .start-records{font-size:10.5px;padding:0 8px;}
+}
+
+/* 历代长卷弹窗可从封面打开：浮于封面之上 */
+#modalRoot.over-start{z-index:95;}
+
 </style>
 </head>
 <body>
@@ -2372,16 +2438,20 @@ body.font-lg .md-item b{font-size:14.5px;}
     // 卷中勋记：本卷所能得的八枚小章（只看本卷之事，随终卷一同评出）
     const townList = state.tiles.filter(t => t.settle > 0);
     const dikeTiles = state.tiles.filter(t => t.dike > 0).length;
-    const regionsWithTown = new Set(townList.map(t => t.region)).size;
+    const townRegions = new Set(townList.map(t => t.region));
+    const regionsWithTown = townRegions.size;
+    const missingRegs = REGIONS.filter(r => !townRegions.has(r.id)).map(r => r.short);
     const nSurvey = surveySum(state);
+    const nBreach = m.breaches || 0, nRestored = m.restored || 0, nPolder = m.poldersBuilt || 0, nFound = m.founds || 0;
+    // note 写「现值 + 差多少」，未得者也能看出还差几步
     const medals = [
-      { id: 'found', name: '开基拓邑', cond: '另立新邑 ≥ 1 处', got: (m.founds || 0) >= 1, note: `另立新邑 ${m.founds || 0} 处` },
-      { id: 'five', name: '五区有邑', cond: '五个子区各有聚落', got: regionsWithTown === 5, note: `${regionsWithTown} / 5 区有邑` },
-      { id: 'million', name: '生民百万', cond: '终卷人口 ≥ 100 万', got: pop >= 100, note: `终卷人口 ${pop.toFixed(0)} 万` },
-      { id: 'survey', name: '文脉通达', cond: '五区调查 10 级', got: nSurvey >= 10, note: `五区调查 ${nSurvey} / 10 级` },
-      { id: 'dike', name: '不溃之堤', cond: '决口 0 次，且终卷有堤 ≥ 4 处', got: (m.breaches || 0) === 0 && dikeTiles >= 4, note: `有堤 ${dikeTiles} 处 · 决口 ${m.breaches || 0} 次` },
-      { id: 'restore', name: '还泽于水', cond: '退田还湖 ≥ 3 处', got: (m.restored || 0) >= 3, note: `还湖 ${m.restored || 0} 处` },
-      { id: 'polder', name: '圩田大稔', cond: '围圩 ≥ 5 座，且决口 0 次', got: (m.poldersBuilt || 0) >= 5 && (m.breaches || 0) === 0, note: `圩垸 ${m.poldersBuilt || 0} 座 · 决口 ${m.breaches || 0} 次` },
+      { id: 'found', name: '开基拓邑', cond: '另立新邑 ≥ 1 处', got: nFound >= 1, note: `另立新邑 ${nFound} 处` },
+      { id: 'five', name: '五区有邑', cond: '五个子区各有聚落', got: regionsWithTown === 5, note: missingRegs.length ? `${regionsWithTown}/5 区有邑（尚缺 ${missingRegs.join('、')}）` : '5/5 区有邑' },
+      { id: 'million', name: '生民百万', cond: '终卷人口 ≥ 100 万', got: pop >= 100, note: pop >= 100 ? `终卷人口 ${pop.toFixed(0)} 万` : `终卷人口 ${pop.toFixed(0)} 万（差 ${Math.ceil(100 - pop)} 万）` },
+      { id: 'survey', name: '文脉通达', cond: '五区调查 10 级', got: nSurvey >= 10, note: nSurvey >= 10 ? `五区调查 ${nSurvey} / 10 级` : `五区调查 ${nSurvey} / 10 级（差 ${10 - nSurvey} 级）` },
+      { id: 'dike', name: '不溃之堤', cond: '决口 0 次，且终卷有堤 ≥ 4 处', got: nBreach === 0 && dikeTiles >= 4, note: nBreach > 0 ? `决口 ${nBreach} 次（需 0 次）` : (dikeTiles >= 4 ? `有堤 ${dikeTiles} 处 · 决口 0 次` : `有堤 ${dikeTiles} 处（需 ≥4 处）`) },
+      { id: 'restore', name: '还泽于水', cond: '退田还湖 ≥ 3 处', got: nRestored >= 3, note: nRestored >= 3 ? `还湖 ${nRestored} 处` : `还湖 ${nRestored} 处（差 ${3 - nRestored} 处）` },
+      { id: 'polder', name: '圩田大稔', cond: '围圩 ≥ 5 座，且决口 0 次', got: nPolder >= 5 && nBreach === 0, note: (nPolder >= 5 && nBreach === 0) ? `圩垸 ${nPolder} 座 · 决口 0 次` : (nPolder < 5 ? `圩垸 ${nPolder} 座（需 ≥5 座）${nBreach ? ' · 决口 ' + nBreach + ' 次' : ''}` : `圩垸 ${nPolder} 座 · 决口 ${nBreach} 次`) },
       { id: 'yumi', name: '泽国永续', cond: '品题为「鱼米之乡 · 泽国永续」', got: title === '鱼米之乡 · 泽国永续', note: title }
     ];
 
@@ -3803,6 +3873,14 @@ body.font-lg .md-item b{font-size:14.5px;}
         const nd = S.simulateTile(t, 'dike').dike;
         sub = `<span class="sub ${p.mit > a.mit + 0.001 ? 'up' : ''}">堤 ${Math.round(nd)} · 御洪 −${Math.round(p.mit * 100)}%${Math.round((p.hR - a.hR) * 100) < 0 ? '（洪险 −' + Math.round((a.hR - p.hR) * 100) + ' 点）' : ''}</span>`;
       }
+      else if (id === 'polder' || id === 'restore') {
+        const before = S.storageOf({ tiles: [t] });
+        const after = S.storageOf({ tiles: [S.simulateTile(t, id)] });
+        const dAmp = S.FLOOD_AMP_K * (after - before) * (G.mods.storageWeight || 1);
+        const yTxt = Math.abs(d) >= 0.005 ? `岁入 ${f2(p.y)}（${d > 0 ? '+' : ''}${d.toFixed(2)}）` : '岁入不变';
+        const sTxt = Math.abs(dAmp) >= 0.0005 ? ` · 洪放大 ${dAmp >= 0 ? '+' : '−'}${(Math.abs(dAmp) * 100).toFixed(1)}%` : '';
+        sub = `<span class="sub ${d < 0 ? 'down' : ''}">${yTxt}${sTxt}</span>`;
+      }
       else if (Math.abs(d) >= 0.005) sub = `<span class="sub ${d > 0 ? 'up' : 'down'}">岁入 ${f2(p.y)}（${d > 0 ? '+' : ''}${d.toFixed(2)}）</span>`;
       else sub = `<span class="sub">岁入不变</span>`;
       tip += `\n\n若行此策 → 岁入 ${f2(p.y)}（现 ${f2(a.y)}）；洪 ${pct(p.hR)} · 涝 ${pct(p.hW)} · 旱 ${pct(p.hD)}`;
@@ -3847,6 +3925,36 @@ body.font-lg .md-item b{font-size:14.5px;}
       else if (t.dike > 0) dikeLine = `<div class="dike-line">堤防 ${Math.round(t.dike)} · 御洪 −${Math.round(a.mit * 100)}%${t.dike < 30 ? ' · 将溃，宜岁修' : ''}</div>`;
       else if (t.terrain !== 'M' && t.terrain !== 'H' && (t.proxRiver + t.proxLake > 0.16 || t.elev < 50)) dikeLine = `<div class="dike-line dim">未筑堤防 · 筑堤（2 力）至 55，可御洪 −44%</div>`;
     }
+    // 蓄洪反馈：此格若围圩 / 还湖，全流域蓄洪与洪水放大如何变（跨期反馈一眼可见）
+    let storageLine = '';
+    if (!isRiver) {
+      const wgt = G.mods.storageWeight || 1;
+      const storNow = S.storageOf(G);
+      const ampNow = 1 + S.FLOOD_AMP_K * storNow * wgt;
+      const sOf = tile => S.storageOf({ tiles: [tile] });
+      const ampTxt = d => (d >= 0 ? '+' : '−') + (Math.abs(d) * 100).toFixed(1) + '%';
+      if (t.use === 'polder') {
+        storageLine = `<div class="storage-line">此圩占蓄洪 <b>${sOf(t).toFixed(1)}</b>（全流域 ${storNow.toFixed(1)}）→ 洪水放大 ×${ampNow.toFixed(2)}</div>`;
+      } else {
+        const before = sOf(t);
+        if (S.canAct(G, t, 'polder').ok) {
+          const d = sOf(S.simulateTile(t, 'polder')) - before;
+          if (d > 0.01) {
+            const dAmp = S.FLOOD_AMP_K * d * wgt;
+            storageLine = `<div class="storage-line">若在此围圩：蓄洪 <b>+${d.toFixed(1)}</b> → 全流域洪水放大 <b>${ampTxt(dAmp)}</b>（×${ampNow.toFixed(2)} → ×${(ampNow + dAmp).toFixed(2)}）</div>`;
+          }
+        } else if (S.canAct(G, t, 'restore').ok) {
+          const d = sOf(S.simulateTile(t, 'restore')) - before;
+          if (d < -0.01) {
+            const dAmp = S.FLOOD_AMP_K * d * wgt;
+            storageLine = `<div class="storage-line good">若退田还湖：蓄洪 <b>${d.toFixed(1)}</b> → 全流域洪水放大 <b>${ampTxt(dAmp)}</b>（×${ampNow.toFixed(2)} → ×${(ampNow + dAmp).toFixed(2)}）</div>`;
+          }
+        }
+      }
+      if (!storageLine && ['D', 'B', 'E', 'W', 'P'].includes(t.terrain)) {
+        storageLine = `<div class="storage-line dim">全流域蓄洪 ${storNow.toFixed(1)} → 洪水放大 ×${ampNow.toFixed(2)}（每围一圩则增，还湖则减）</div>`;
+      }
+    }
     const riskRows = isRiver ? `
       <div class="sec">
         <div class="sec-h">江 河 水 道</div>
@@ -3864,7 +3972,7 @@ body.font-lg .md-item b{font-size:14.5px;}
               ? '河滩地：新淤沃土，最宜稻作；然地势低、紧邻河道，洪险为诸地形之最，旱损几可忽略。上面三险为「若垦为水田」之估算。'
               : '荒芜之地：草木蒙茸。上面三险为「若垦为水田」之估算；可垦为水田、旱地，或留作渔采。'))
           : `岁入 = 潜力 ${f2(a.pot)} ×（1 − 常年损减 ${pct(a.h)}）。已计入堤防之护；流域蓄洪 ${a.storage.toFixed(1)}，洪水放大 ×${a.floodAmp.toFixed(2)}。`}</div>
-        ${dikeLine}
+        ${dikeLine}${storageLine}
       </div>`;
     const snameShown = t.settle > 0 && !!t.sname;
     const chips = [];
@@ -4097,6 +4205,12 @@ body.font-lg .md-item b{font-size:14.5px;}
     const snap = lastTurnSnap;
     const st = S.deserialize(snap.state);
     if (!st) { toast('回退失败', true); return; }
+    // 若刚从终卷回退：把刚才记下的那一笔「历代长卷」撤去
+    if (lastRecordSig) {
+      const rr = loadRecords();
+      if (rr.length && rr[rr.length - 1].sig === lastRecordSig) { rr.pop(); saveRecords(rr); }
+      lastRecordSig = null;
+    }
     lastTurnSnap = null; lastReport = null; lastFinal = null;
     G = st;
     sel = (snap.sel != null && G.tiles[snap.sel]) ? snap.sel : -1;
@@ -4266,6 +4380,33 @@ body.font-lg .md-item b{font-size:14.5px;}
     clampCam(cam);
     draw(); updateMinimap();
   }
+  // 史事「此刻」：把玩家自己的邑名与家底写进现场，让抉择落在自己的长卷上
+  function eventEcho(ev) {
+    if (!G) return '';
+    const towns = G.tiles.filter(t => t.settle > 0);
+    const tNames = towns.map(t => t.sname || S.tileLabel(t));
+    const townTxt = `${towns.length} 处聚落${tNames.length ? '（' + tNames.join('、') + '）' : ''}`;
+    const owned = G.tiles.filter(t => S.isOwned(G, t));
+    const cnt = use => owned.filter(t => t.use === use).length;
+    const ponds = owned.filter(t => t.pond).length;
+    const polders = G.tiles.filter(t => t.use === 'polder');
+    const stor = S.storageOf(G), amp = 1 + S.FLOOD_AMP_K * stor * (G.mods.storageWeight || 1);
+    const wet = S.wetlandCount(G);
+    switch (ev.id) {
+      case 'ev8200': return `你治下现有 ${townTxt}、水田 ${cnt('paddy')} 处、陂塘 ${ponds} 座。`;
+      case 'evricefish': return `你治下现有水田 ${cnt('paddy')} 处、陂塘 ${ponds} 座、渔采 ${cnt('forage')} 处，存留湿地 ${wet} 格。`;
+      case 'ev4200': return `你治下 ${townTxt}与 ${owned.filter(t => ['paddy', 'polder', 'dry'].includes(t.use)).length} 处田亩，正经受此番大旱的考验。`;
+      case 'evbronze': return `你治下 ${townTxt}，共 ${S.settleSum(G)} 级。`;
+      case 'evempire': return `你治下 ${townTxt}、水田 ${cnt('paddy')} 处、陂塘 ${ponds} 座。`;
+      case 'evpolder': return `你已围圩 ${polders.length} 座，蓄洪损失 ${stor.toFixed(1)}、洪水放大 ×${amp.toFixed(2)}；水田 ${cnt('paddy')} 处，存留湿地 ${wet} 格。`;
+      case 'evjing': {
+        const st = S.regionStats(G);
+        const part = r => st[r].settled ? `${S.REGIONS[r].short}有 ${G.tiles.filter(t => t.region === r && t.settle > 0).length} 邑（${G.tiles.filter(t => t.region === r && t.settle > 0).map(t => t.sname || '邑').join('、')}）、堤均 ${Math.round(st[r].dikeCond)}` : `${S.REGIONS[r].short}尚未立邑`;
+        return `此刻江汉平原：${part(0)}；洞庭湖平原：${part(1)}。`;
+      }
+    }
+    return '';
+  }
   function showEvent(ev) {
     lastTurnSnap = null;
     const sc = (S.eventScene && S.eventScene(G, ev.id)) || { regions: [], tiles: [], targets: [] };
@@ -4278,26 +4419,30 @@ body.font-lg .md-item b{font-size:14.5px;}
     const regChips = (sc.regions || []).map(r => {
       const s = stats[r];
       if (!s || !s.settled) return `<span class="sc-reg off"><b>${S.REGIONS[r].name}</b>尚未入此区立邑，其地待探</span>`;
-      const townsN = G.tiles.filter(t => t.region === r && t.settle > 0).length;
+      const rTowns = G.tiles.filter(t => t.region === r && t.settle > 0);
+      const townNames = rTowns.map(t => t.sname || '邑').join('、');
       const ownedN = G.tiles.filter(t => t.region === r && S.isOwned(G, t)).length;
-      return `<span class="sc-reg"><b>${S.REGIONS[r].name}</b>辖域 ${ownedN} 格 · 田 ${s.farmed} 处 · 邑 ${townsN} 处 · 岁入 ${s.yield.toFixed(1)} · ${s.dikes ? '堤均 ' + Math.round(s.dikeCond) : '尚无堤堰'}</span>`;
+      return `<span class="sc-reg"><b>${S.REGIONS[r].name}</b>辖域 ${ownedN} 格 · 田 ${s.farmed} 处 · 邑 ${rTowns.length} 处${townNames ? '（' + townNames + '）' : ''} · 岁入 ${s.yield.toFixed(1)} · ${s.dikes ? '堤均 ' + Math.round(s.dikeCond) : '尚无堤堰'}</span>`;
     }).join('');
     let warnHtml = '';
     if (ev.id === 'evjing' && sc.targets && sc.targets.length) {
       const tg = sc.targets.map(id => G.tiles[id]).filter(Boolean);
       const cnt = {};
-      tg.forEach(t => { const nm = `${S.REGIONS[t.region].short}·${S.TERRAIN_NAMES[t.terrain]}`; cnt[nm] = (cnt[nm] || 0) + 1; });
+      tg.forEach(t => { const nm = t.settle > 0 && t.sname ? `『${t.sname}』（${S.REGIONS[t.region].short}·${S.TERRAIN_NAMES[t.terrain]}）` : `${S.REGIONS[t.region].short}·${S.TERRAIN_NAMES[t.terrain]}`; cnt[nm] = (cnt[nm] || 0) + 1; });
       const names = Object.keys(cnt).map(k => cnt[k] > 1 ? `${k} ×${cnt[k]}` : k).join('、');
       const inSight = tg.filter(t => S.isVisible(G, t)).length;
       const inUse = tg.filter(t => t.settle > 0 || ['paddy', 'dry', 'polder', 'forage'].includes(t.use)).length;
-      warnHtml = `<div class="sc-warn">若行「舍南保北」，洞庭湖滨最低的 <b>${tg.length}</b> 格——${names}——将没入湖中：图中已用虚线橙圈标出（${inSight} 格在你的视野之内）${inUse ? `；其中 ${inUse} 格已有田庐，将一并随波` : ''}。</div>`;
+      const doomedTowns = tg.filter(t => t.settle > 0 && t.sname).map(t => '『' + t.sname + '』');
+      warnHtml = `<div class="sc-warn">若行「舍南保北」，洞庭湖滨最低的 <b>${tg.length}</b> 格——${names}——将没入湖中：图中已用虚线橙圈标出（${inSight} 格在你的视野之内）${inUse ? `；其中 ${inUse} 格已有田庐${doomedTowns.length ? `，${doomedTowns.join('、')}亦在其中，城邑将毁` : ''}，将一并随波` : ''}。</div>`;
     }
+    const echo = eventEcho(ev);
     const opts = ev.options.map((o, i) => `<button class="opt" data-opt="${i}"><b>${o.label}</b><span>${o.effect}</span></button>`).join('');
     openModal(`
       <div class="modal event">
         <div class="m-kicker">${ev.kicker}</div>
         <h2 class="m-title">${ev.title}</h2>
         <p class="m-body">${ev.body}</p>
+        ${echo ? `<p class="ev-echo"><b>此 刻</b>${echo}</p>` : ''}
         <div class="sc-box"><div class="sc-title">现 场</div><div class="sc-regs">${regChips}</div>${warnHtml}</div>
         ${opts}
       </div>`, 'scene');
@@ -4324,7 +4469,8 @@ body.font-lg .md-item b{font-size:14.5px;}
     const polderNow = G.tiles.filter(t => t.use === 'polder').length;
     const parts = [];
     parts.push(`一万年过去了。江水自西陵峡出，过荆江、汇洞庭、注鄱阳，终归于东海。`);
-    parts.push(settleCnt > 0 ? `公元 1500 年，你治下的这片土地上，${settleCnt} 处聚落散落田间，炊烟所聚，生民约 ${f.pop.toFixed(0)} 万人。` : (f.pop >= 80 ? `公元 1500 年，你治下的这片土地上田畴纵横，却始终未兴土木筑邑，生民约 ${f.pop.toFixed(0)} 万人，散居于阡陌之间。` : `公元 1500 年，你治下的这片土地上村落零落，生民约 ${f.pop.toFixed(0)} 万人。`));
+    const mainTown = G.tiles.filter(t => t.settle > 0).sort((a, b) => (b.settle - a.settle) || (b.id - a.id))[0];
+    parts.push(settleCnt > 0 ? `公元 1500 年，你治下的这片土地上，${settleCnt} 处聚落散落田间${mainTown && mainTown.sname ? `（其中『${mainTown.sname}』最盛）` : ''}，炊烟所聚，生民约 ${f.pop.toFixed(0)} 万人。` : (f.pop >= 80 ? `公元 1500 年，你治下的这片土地上田畴纵横，却始终未兴土木筑邑，生民约 ${f.pop.toFixed(0)} 万人，散居于阡陌之间。` : `公元 1500 年，你治下的这片土地上村落零落，生民约 ${f.pop.toFixed(0)} 万人。`));
     if (m.poldersBuilt > 0) parts.push(`先后有 ${m.poldersBuilt} 座圩垸拔地而起，终卷时仍存 ${polderNow} 座；其间 ${m.breaches} 次决口，${m.restored ? `也有 ${m.restored} 处田亩退还湖泽。` : '从无一处主动还湖。'}`);
     else parts.push(`你未曾筑起一座圩垸，田畴与湖荡始终相安。`);
     if (f.avgRatio >= 1.05) parts.push(`历年余粮率平均 ${Math.round(f.avgRatio * 100)}%，仓廪常实，户口日滋。`);
@@ -4360,6 +4506,17 @@ body.font-lg .md-item b{font-size:14.5px;}
     if (list.indexOf(title) < 0) { list.push(title); try { localStorage.setItem(GALLERY_KEY, JSON.stringify(list)); } catch (e) { /* 忽略 */ } }
     return list;
   }
+
+  // ------------------------------------------------------------ 历代长卷（跨局战绩，记在本机）
+  const RECORDS_KEY = 'zeguo.changjuan.records.v1';
+  const RECORDS_MAX = 30;
+  function loadRecords() {
+    try { const a = JSON.parse(localStorage.getItem(RECORDS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function saveRecords(list) { try { localStorage.setItem(RECORDS_KEY, JSON.stringify(list.slice(-RECORDS_MAX))); } catch (e) { /* 忽略 */ } }
+  function medalUnion(recs) { const u = new Set(); (recs || []).forEach(r => (r.medalIds || []).forEach(id => u.add(id))); return u; }
+  function dateTag(d) { try { const t = d ? new Date(d) : new Date(); return String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); } catch (e) { return ''; } }
+  let lastRecordSig = null;
   // 终卷「关键事件」：史事、重大灾变（决口 / 毁邑 / 没入湖 / 废圩）、时代更替、丰年
   function keyMoments() {
     const logs = G.log || [];
@@ -4453,7 +4610,33 @@ body.font-lg .md-item b{font-size:14.5px;}
     const keysHtml = keyMoments().map(m => `<div class="er-key ${m.tag}">${m.l.text}</div>`).join('');
     const medals = f.medals || [];
     const gotMedals = medals.filter(x => x.got).length;
-    const medalsHtml = medals.map(x => `<div class="md-item${x.got ? ' got' : ''}" title="${x.cond}"><b>${x.name}</b><span>${x.got ? x.note : '未得 · ' + x.cond}</span></div>`).join('');
+    const gotIds = medals.filter(x => x.got).map(x => x.id);
+    // 历代长卷：合卷即记一笔（同一结果只记一次；回退最后一幕会撤去此笔）
+    const recsBefore = loadRecords();
+    const sig = [G.seed, G.originId, f.overall, f.title, Math.round(f.pop), gotMedals].join('|');
+    const lastRec = recsBefore[recsBefore.length - 1];
+    let recs = recsBefore;
+    if (!lastRec || lastRec.sig !== sig) {
+      recs = recsBefore.concat([{
+        sig, d: new Date().toISOString(), origin: G.originId, originName: G.origin.name,
+        title: f.title, grade: f.grade, overall: f.overall, pop: +f.pop.toFixed(1),
+        medals: gotMedals, medalIds: gotIds
+      }]);
+      saveRecords(recs);
+    }
+    lastRecordSig = sig;
+    const union = medalUnion(recs);
+    const rankN = recs.length;
+    const prevRec = recs.length >= 2 ? recs[recs.length - 2] : null;
+    const bestRec = recs.reduce((a, r) => (!a || r.overall > a.overall) ? r : a, null);
+    const cmpTxt = prevRec
+      ? `较上一卷（${prevRec.grade} ${prevRec.overall} 分「${prevRec.title.split(' · ')[0]}」）${f.overall >= prevRec.overall ? '+' : '−'}${Math.abs(f.overall - prevRec.overall)} 分`
+      : '此为第一卷';
+    const recsHtml = recs.slice(-6).reverse().map(r => `<span class="rec-item${r.sig === sig ? ' cur' : ''}" title="${r.title} · ${r.originName || ''}"><b>${r.grade} ${r.overall}</b><em>${r.title.split(' · ')[0]} · ${dateTag(r.d)}</em></span>`).join('');
+    const medalsHtml = medals.map(x => {
+      const ever = !x.got && union.has(x.id);
+      return `<div class="md-item${x.got ? ' got' : ever ? ' ever' : ''}" title="${x.cond}"><b>${x.name}</b><span>${x.got ? x.note : (ever ? '往卷已得 · ' : '未得 · ') + x.note}</span></div>`;
+    }).join('');
     openModal(`
       <div class="modal ending">
         <div class="seal">${f.grade}<small>终评</small></div>
@@ -4478,8 +4661,13 @@ body.font-lg .md-item b{font-size:14.5px;}
           <div class="eg-grid">${galleryHtml}</div>
         </div>
         <div class="end-medals">
-          <div class="er-title">卷 中 勋 记<em>本卷所得 ${gotMedals} / ${medals.length}</em></div>
+          <div class="er-title">卷 中 勋 记<em>本卷所得 ${gotMedals} / ${medals.length}${union.size > gotMedals ? ` · 历代已集 ${union.size} / ${medals.length}` : ''}</em></div>
           <div class="md-grid">${medalsHtml}</div>
+        </div>
+        <div class="end-records">
+          <div class="er-title">历 代 长 卷<em>合卷第 ${rankN} 卷${bestRec ? ` · 最佳 ${bestRec.grade} ${bestRec.overall}「${bestRec.title.split(' · ')[0]}」` : ''}</em></div>
+          <div class="rec-strip">${recsHtml}</div>
+          <div class="rec-cmp">本卷综合 <b>${f.overall}</b> 分（${f.grade} 级）· ${cmpTxt}</div>
         </div>
         <div class="end-actions">
           ${lastTurnSnap ? '<button class="btn-ghost2" id="btnEndUndo" title="回到最后一幕结算之前，再看看">↶ 回退最后一幕</button>' : ''}
@@ -4508,6 +4696,9 @@ body.font-lg .md-item b{font-size:14.5px;}
     const ms = f.medals || [];
     lines.push(`勋记：${ms.filter(x => x.got).map(x => x.name).join('、') || '无'}（${ms.filter(x => x.got).length} / ${ms.length}）`);
     lines.push(`诸邑：${G.tiles.filter(t => t.settle > 0).map(t => `${t.sname || S.tileLabel(t)}（${'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2))} 级）`).join('、') || '无'}`);
+    const recs0 = loadRecords();
+    const bb0 = recs0.reduce((a, r) => (!a || r.overall > a.overall) ? r : a, null);
+    if (recs0.length) lines.push(`历代：已合卷 ${recs0.length} 卷${bb0 ? `；最佳 ${bb0.grade} ${bb0.overall} 分「${bb0.title}」` : ''}。`);
     lines.push('');
     lines.push('—— 编年 ——');
     for (const l of G.log) lines.push(l.text);
@@ -4590,6 +4781,7 @@ body.font-lg .md-item b{font-size:14.5px;}
             <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；底栏「史录」查编年；顶栏「城邑」列出诸邑。</li>
             <li><em>天时与年表</em>：总览顶部的「天时预告」写明本幕洪 / 旱压力（轻 · 中 · 重），并预告演进后的下一幕天时与将逢的史事；「仍要演进」确认框里也附同一句。点年份下的「<em>年表</em>」小标或「更多 ▾ → 长卷年表」，可看三十幕的六时代、每幕天时、◆ 史事与已往结算（余粮率 · 人口），「今」金框即当前幕。</li>
             <li><em>天时小记</em>：除七幕史事之外，寻常之幕约有一半会逢一件小小的天时人事——如「时雨知节」「江鱼大上」「秋雨连绵」「寒露早至」「江汛早至」「春旱少雨」。它们只动<em>本幕</em>的岁入或灾情轻重（多不过一成上下），结算卡与编年「纪事」里可见；正负相抵，不偏长局。</li>
+            <li><em>历代长卷</em>　每合一卷，终卷末尾便记下一笔（品题、等第、综合、人口与所得勋记，存于本机，至多 30 卷）：「历代长卷」条列出近六卷并标出本卷，下方写「较上一卷 ±N 分」与历史最佳。封面可点「历代长卷 · 已合卷 N 卷」看全部记录；勋章未得者会写「往卷已得」或还差几步。回退最后一幕后重打，那一笔会随之撤去、重记。
             <li><em>开卷指引</em>　每启新卷，落笔之后会先弹出「开卷指引」：一屏写明<em>目标</em>（三维计分、等第、六种品题）与<em>四步操作</em>（点地片 / 花治理力 / 看余粮 / 演进），并点出本卷立邑之地。按 <span class="kbd">Enter</span> 或「开始经营」即可开打，关闭后「起步三事」与「演进」各闪两下金边。勾选「以后开卷不再自动弹出」可免去，随时在「更多 ▾ → 开卷指引」重看。</li>
             <li><em>起步清单</em>：头三幕侧栏上方有一张「起步三事」小清单——垦一块田、做一次调查、演进到下一幕；做完一项勾一项，三项皆成即自动消失，也可点「收起」。</li>
           </ul>
@@ -4605,7 +4797,7 @@ body.font-lg .md-item b{font-size:14.5px;}
         <section class="help-sec" id="hsec-chains">
           <h3>三条反馈链</h3>
           <ul>
-            <li><em>围圩 → 蓄洪减少 → 洪水增高：</em>每座圩田都会减少流域蓄洪之量，抬高全流域的洪水放大系数，并令安危之评扣分。圩田越多，大家的水患都更重；退田还湖、蓄泄兼筹则能挽回。</li>
+            <li><em>围圩 → 蓄洪减少 → 洪水增高：</em>每座圩田都会减少流域蓄洪之量，抬高全流域的洪水放大系数，并令安危之评扣分。圩田越多，大家的水患都更重；退田还湖、蓄泄兼筹则能挽回。点选地片时，侧栏「蓄洪」一行与「围圩为田 / 退田还湖」按钮会直接写出这一格会令蓄洪与全流域洪水放大变多少（如「蓄洪 +0.6 → 洪水放大 +2.4%」）。</li>
             <li><em>堤防失修 → 决口 → 圩田废弃：</em>堤防每回合自然损耗；低至 15 即溃。用「岁修」可一举加固全区堤堰并堵复决口。决口之圩一回合内不堵，即废弃为芦荡。</li>
             <li><em>陂塘与调查：</em>陂塘显著抗旱，水田离水远时尤其要紧；「考古调查」可辨明隐伏土性（淤 / 黏 / 泥）、减缓堤耗，并决定终卷「文录」之绩。</li>
             <li><em>聚落与开拓：</em>立邑、升格、垦田都需要治理力——先扩辖域还是先精耕，是每一卷的取舍。</li>
@@ -4990,13 +5182,41 @@ body.font-lg .md-item b{font-size:14.5px;}
   }
 
   // ------------------------------------------------------------ 开始界面
+  // 历代长卷：全部合卷记录（最新在上）
+  function showRecords() {
+    const recs = loadRecords().slice().reverse();
+    const union = medalUnion(recs);
+    const best = recs.reduce((a, r) => (!a || r.overall > a.overall) ? r : a, null);
+    let galleryN = 0; try { galleryN = loadGallery().length; } catch (e) { /* 忽略 */ }
+    const rows = recs.map((r, i) => `<div class="rec-row">
+        <span class="rec-seal g-${r.grade}">${r.grade}</span>
+        <span class="rec-main"><b>${r.title}</b><em>${r.originName || ''} · 综合 ${r.overall} 分 · 人口 ${Number(r.pop || 0).toFixed(0)} 万 · 勋记 ${r.medals || 0} / 8</em></span>
+        <span class="rec-date">第 ${recs.length - i} 卷<br>${dateTag(r.d)}</span>
+      </div>`).join('');
+    openModal(`
+      <div class="modal records">
+        <div class="m-kicker">历 代 长 卷</div>
+        <h2 class="m-title">已合卷 ${recs.length} 卷</h2>
+        <div class="rec-sub">最佳：${best ? `${best.grade} ${best.overall} 分「${best.title}」` : '—'} · 品题已集 ${Math.min(galleryN, ENDING_LIST.length)} / ${ENDING_LIST.length} · 勋记已集 ${union.size} / 8</div>
+        <div class="rec-list">${rows || '<div class="note">尚无合卷记录。走完三十幕、看完终卷，此处便会记下一笔。</div>'}</div>
+        <div class="m-actions"><button class="btn-ghost2" id="recordsClose">关闭</button></div>
+      </div>`, 'over-start');
+    $('#recordsClose').addEventListener('click', closeModal);
+  }
+
   function showStart() {
     document.body.classList.add('starting');
-    G = null; sel = -1; hover = -1; fx = []; floaters = []; sceneMark = null; lastRatio = null; lastFinal = null; chosenOrigin = null; lastTurnSnap = null; lastReport = null; sideShownSel = -2; firstStepsHidden = false;
+    G = null; sel = -1; hover = -1; fx = []; floaters = []; sceneMark = null; lastRatio = null; lastFinal = null; chosenOrigin = null; lastTurnSnap = null; lastReport = null; sideShownSel = -2; firstStepsHidden = false; lastRecordSig = null;
     cam = null; mini = null; drag = null; pinch = null; pointers.clear();
     hideHudTip();
     const sv = loadSave();
     const slotBtns = loadSlots().map((s, i) => s ? `<button type="button" class="btn-slot" data-startslot="${i}">读档 · 槽 ${i + 1} · ${s.origin || ''} · 第 ${Math.min(S.TURNS.length, (s.turn || 0) + 1)} 幕 · 人口 ${Number(s.pop || 0).toFixed(0)} 万</button>` : '').join('');
+    const sRecs = loadRecords();
+    const sBest = sRecs.reduce((a, r) => (!a || r.overall > a.overall) ? r : a, null);
+    const sUnion = medalUnion(sRecs);
+    let sGallery = 0; try { sGallery = loadGallery().length; } catch (e) { /* 忽略 */ }
+    const recsBtn = sRecs.length ? `<button type="button" class="btn-slot" id="btnRecords" title="查看历代合卷记录">历代长卷 · 已合卷 ${sRecs.length} 卷</button>` : '';
+    const recsLine = sRecs.length ? `<div class="start-records">最佳 <b>${sBest.grade} ${sBest.overall}</b> 分「${sBest.title.split(' · ')[0]}」 · 品题已集 ${Math.min(sGallery, ENDING_LIST.length)}/${ENDING_LIST.length} · 勋记已集 ${sUnion.size}/8</div>` : '';
     const cards = S.ORIGINS.map(o => `
       <div class="origin" data-origin="${o.id}">
         <div class="o-ico">${o.id === 'rice' ? '禾' : o.id === 'forage' ? '渔' : '粟'}</div>
@@ -5017,7 +5237,7 @@ body.font-lg .md-item b{font-size:14.5px;}
           <button class="big" id="btnStart" disabled>落笔开卷</button>
         </div>
         ${sv ? `<div class="continue-row"><button class="btn-continue" id="btnContinue">继续上卷 · 第 ${Math.min(sv.st.turn + 1, S.TURNS.length)} 幕 · 人口 ${sv.st.pop.toFixed(0)} 万（${sv.st.origin.name}）</button></div>` : ''}
-        <div class="start-slots"><div class="slot-row">${slotBtns}<button type="button" class="btn-slot" id="btnImportStart" title="从导出的存档文件续玩">导入存档文件…</button></div></div>
+        <div class="start-slots"><div class="slot-row">${slotBtns}<button type="button" class="btn-slot" id="btnImportStart" title="从导出的存档文件续玩">导入存档文件…</button>${recsBtn}</div>${recsLine}</div>
         <div class="start-note">核心机制：水文约束（洪 · 涝 · 旱） × 人类改造（田 · 堤 · 塘 · 圩） × 跨期反馈（蓄洪减少、堤防失修、聚落兴废）<br>每卷出生点随机 · 聚落辖域之内方可开垦 · 唯有聚落视野能揭开迷雾<br>18×24 共 432 格 · 长江与十条支流占格 · 两岸河滩沃土而多洪<br>拖动平移 · 滚轮缩放 · 右下缩略图看全图</div>
       </div>`;
     $('#start').classList.remove('hide');
@@ -5039,6 +5259,8 @@ body.font-lg .md-item b{font-size:14.5px;}
     document.querySelectorAll('#start [data-startslot]').forEach(b => b.addEventListener('click', () => readSlot(+b.dataset.startslot)));
     const ib = $('#btnImportStart');
     if (ib) ib.addEventListener('click', () => { const fi = $('#fileImport'); if (fi) fi.click(); });
+    const rbtn = $('#btnRecords');
+    if (rbtn) rbtn.addEventListener('click', showRecords);
     $('#modalRoot').className = '';
     $('#modalRoot').innerHTML = '';
     modalOpen = false;
@@ -5184,7 +5406,7 @@ body.font-lg .md-item b{font-size:14.5px;}
       if (e.key === 'Escape') {
         if (menu && !menu.hidden) { menu.hidden = true; return; }
         if (modalOpen) {
-          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro, .modal.roadmap')) { e.preventDefault(); closeModal(); return; }
+          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro, .modal.roadmap, .modal.records')) { e.preventDefault(); closeModal(); return; }
         }
       }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
@@ -5194,7 +5416,7 @@ body.font-lg .md-item b{font-size:14.5px;}
       if (e.key === 'Enter' && document.activeElement === document.body) {
         if (modalOpen) {
           const cf = document.querySelector('.modal.confirm');
-          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose, #introGo, #roadmapClose');
+          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose, #introGo, #roadmapClose, #recordsClose');
           if (b) { e.preventDefault(); b.click(); }
         } else if (G && !G.ended) { e.preventDefault(); endTurn(); }
       }

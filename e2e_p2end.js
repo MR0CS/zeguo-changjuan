@@ -17,7 +17,7 @@ const path = require('path');
   if (await page.locator('#introGo').count()) { await page.click('#introGo'); await page.waitForTimeout(240); }
 
   const firstEvent = { seen: 0, sceneCls: '', scBox: '', sceneTiles: -1, camMoved: false };
-  let jing = null, jingFlooded = false;
+  let jing = null, jingFlooded = false, injected = null;
 
   for (let step = 0; step < 260; step++) {
     const s = await page.evaluate(() => {
@@ -62,6 +62,15 @@ const path = require('path');
       continue;
     }
     if (s.ended) break;
+    // 第 27 幕前：在洞庭湖滨两格低地上先立两邑，验证「舍南保北」会点名即将没入湖中的城邑
+    if (!s.cls && !s.btnDis && !injected && s.turn === 26) {
+      injected = await page.evaluate(() => {
+        const g = window.__ZEGUO__.state;
+        const tg = Sim.dongtingTargets(g).slice(0, 2);
+        return tg.map((t, i) => { t.settle = 1; t.dike = 90; t.sname = i === 0 ? '湘阴邑' : '罗汭邑'; if (t.use === 'wild') t.use = 'forage'; return t.sname; });
+      });
+      await page.waitForTimeout(60);
+    }
     if (!s.btnDis) { await page.click('#btnEnd'); await page.waitForTimeout(120); }
   }
 
@@ -99,7 +108,7 @@ const path = require('path');
 
   console.log('[1] first event:', JSON.stringify(firstEvent));
   console.log('[2] evjing:', jing ? JSON.stringify({ root: jing.root, tiles: jing.tiles, cam: jing.cam, cx: jing.cx, scBox: jing.scBox.slice(0, 110) }) : 'NOT REACHED');
-  console.log('    evjing warn:', jing ? jing.warn : '');
+  console.log('    evjing warn:', jing ? jing.warn : '', '| injected:', JSON.stringify(injected));
   console.log('    flooded after 舍南保北:', jingFlooded);
   console.log('[3] ending:', JSON.stringify({ ending: fin.ending, title: fin.title, hist: fin.hist, chart: fin.chart }));
   console.log('    keys:', fin.keys.length, JSON.stringify(fin.keys.slice(0, 3)));

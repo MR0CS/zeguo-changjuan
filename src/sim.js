@@ -1300,16 +1300,20 @@
     // 卷中勋记：本卷所能得的八枚小章（只看本卷之事，随终卷一同评出）
     const townList = state.tiles.filter(t => t.settle > 0);
     const dikeTiles = state.tiles.filter(t => t.dike > 0).length;
-    const regionsWithTown = new Set(townList.map(t => t.region)).size;
+    const townRegions = new Set(townList.map(t => t.region));
+    const regionsWithTown = townRegions.size;
+    const missingRegs = REGIONS.filter(r => !townRegions.has(r.id)).map(r => r.short);
     const nSurvey = surveySum(state);
+    const nBreach = m.breaches || 0, nRestored = m.restored || 0, nPolder = m.poldersBuilt || 0, nFound = m.founds || 0;
+    // note 写「现值 + 差多少」，未得者也能看出还差几步
     const medals = [
-      { id: 'found', name: '开基拓邑', cond: '另立新邑 ≥ 1 处', got: (m.founds || 0) >= 1, note: `另立新邑 ${m.founds || 0} 处` },
-      { id: 'five', name: '五区有邑', cond: '五个子区各有聚落', got: regionsWithTown === 5, note: `${regionsWithTown} / 5 区有邑` },
-      { id: 'million', name: '生民百万', cond: '终卷人口 ≥ 100 万', got: pop >= 100, note: `终卷人口 ${pop.toFixed(0)} 万` },
-      { id: 'survey', name: '文脉通达', cond: '五区调查 10 级', got: nSurvey >= 10, note: `五区调查 ${nSurvey} / 10 级` },
-      { id: 'dike', name: '不溃之堤', cond: '决口 0 次，且终卷有堤 ≥ 4 处', got: (m.breaches || 0) === 0 && dikeTiles >= 4, note: `有堤 ${dikeTiles} 处 · 决口 ${m.breaches || 0} 次` },
-      { id: 'restore', name: '还泽于水', cond: '退田还湖 ≥ 3 处', got: (m.restored || 0) >= 3, note: `还湖 ${m.restored || 0} 处` },
-      { id: 'polder', name: '圩田大稔', cond: '围圩 ≥ 5 座，且决口 0 次', got: (m.poldersBuilt || 0) >= 5 && (m.breaches || 0) === 0, note: `圩垸 ${m.poldersBuilt || 0} 座 · 决口 ${m.breaches || 0} 次` },
+      { id: 'found', name: '开基拓邑', cond: '另立新邑 ≥ 1 处', got: nFound >= 1, note: `另立新邑 ${nFound} 处` },
+      { id: 'five', name: '五区有邑', cond: '五个子区各有聚落', got: regionsWithTown === 5, note: missingRegs.length ? `${regionsWithTown}/5 区有邑（尚缺 ${missingRegs.join('、')}）` : '5/5 区有邑' },
+      { id: 'million', name: '生民百万', cond: '终卷人口 ≥ 100 万', got: pop >= 100, note: pop >= 100 ? `终卷人口 ${pop.toFixed(0)} 万` : `终卷人口 ${pop.toFixed(0)} 万（差 ${Math.ceil(100 - pop)} 万）` },
+      { id: 'survey', name: '文脉通达', cond: '五区调查 10 级', got: nSurvey >= 10, note: nSurvey >= 10 ? `五区调查 ${nSurvey} / 10 级` : `五区调查 ${nSurvey} / 10 级（差 ${10 - nSurvey} 级）` },
+      { id: 'dike', name: '不溃之堤', cond: '决口 0 次，且终卷有堤 ≥ 4 处', got: nBreach === 0 && dikeTiles >= 4, note: nBreach > 0 ? `决口 ${nBreach} 次（需 0 次）` : (dikeTiles >= 4 ? `有堤 ${dikeTiles} 处 · 决口 0 次` : `有堤 ${dikeTiles} 处（需 ≥4 处）`) },
+      { id: 'restore', name: '还泽于水', cond: '退田还湖 ≥ 3 处', got: nRestored >= 3, note: nRestored >= 3 ? `还湖 ${nRestored} 处` : `还湖 ${nRestored} 处（差 ${3 - nRestored} 处）` },
+      { id: 'polder', name: '圩田大稔', cond: '围圩 ≥ 5 座，且决口 0 次', got: nPolder >= 5 && nBreach === 0, note: (nPolder >= 5 && nBreach === 0) ? `圩垸 ${nPolder} 座 · 决口 0 次` : (nPolder < 5 ? `圩垸 ${nPolder} 座（需 ≥5 座）${nBreach ? ' · 决口 ' + nBreach + ' 次' : ''}` : `圩垸 ${nPolder} 座 · 决口 ${nBreach} 次`) },
       { id: 'yumi', name: '泽国永续', cond: '品题为「鱼米之乡 · 泽国永续」', got: title === '鱼米之乡 · 泽国永续', note: title }
     ];
 
