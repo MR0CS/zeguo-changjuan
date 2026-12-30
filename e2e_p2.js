@@ -74,6 +74,16 @@ const os = require('os');
   const fontRestored = await page.evaluate(() => !document.body.classList.contains('font-lg'));
   console.log('[4] menu open:', menuOpen, '| font', fontBefore, '->', JSON.stringify(fontAfter), '| sound on:', JSON.stringify(snd1), 'off:', JSON.stringify(snd0), '| Esc closes menu:', menuClosed, '| font restored:', fontRestored);
 
+  // 4b) 江流微动：默认开；点掉 → 关并落盘；再点开
+  await page.click('#btnMore'); await page.waitForTimeout(120);
+  const flow0 = await page.evaluate(() => document.querySelector('#hmFlowVal').innerText);
+  await page.click('#hmFlow'); await page.waitForTimeout(150);
+  const flow1 = await page.evaluate(() => ({ val: document.querySelector('#hmFlowVal').innerText, key: localStorage.getItem('zeguo.changjuan.flow.v1') }));
+  await page.click('#hmFlow'); await page.waitForTimeout(150);
+  const flow2 = await page.evaluate(() => ({ val: document.querySelector('#hmFlowVal').innerText, key: localStorage.getItem('zeguo.changjuan.flow.v1') }));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(120);
+  console.log('[4b] flow: default', flow0, '-> off', JSON.stringify(flow1), '-> on', JSON.stringify(flow2));
+
   // 5) 手动存档：存入槽 1 → 推进一幕 → 读槽 1 回到第 1 幕
   await page.click('#btnSaves'); await page.waitForTimeout(280);
   const sv0 = await page.evaluate(() => ({ modal: document.querySelectorAll('.modal.saves').length, rows: document.querySelectorAll('.modal.saves .sv-row').length, empty: document.querySelectorAll('.modal.saves [data-svwrite]').length }));

@@ -951,3 +951,6 @@ body.font-lg .rc-yr, body.font-lg .rc-res, body.font-lg .rc-cli{font-size:11px;}
   .rc-cli,.rc-res{font-size:8.5px;}
   .rm-era-head em{margin-left:0;flex-basis:100%;}
 }
+
+/* 悬浮提示补充：立邑 / 山地提示 + 年表（roadmap）的 to-be 兼容 */
+#tip .t-hint{color:var(--gold2);font-size:11px;}

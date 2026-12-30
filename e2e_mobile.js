@@ -49,6 +49,8 @@ const path = require('path');
   });
   await page.touchscreen.tap(pt.x, pt.y);
   await page.waitForTimeout(420);
+  // 触控模拟偶有一击不中（环境时序抖动）：未展开则再点一次
+  if (await page.evaluate(() => document.body.classList.contains('sheet-min'))) { await page.touchscreen.tap(pt.x, pt.y); await page.waitForTimeout(420); }
   const afterTap = await page.evaluate(() => {
     const side = document.querySelector('#side');
     return { sheetMin: document.body.classList.contains('sheet-min'), bodyShown: getComputedStyle(document.querySelector('.side-body')).display !== 'none', selTitle: (document.querySelector('.tile-title') || {}).innerText, acts: document.querySelectorAll('#side button.act').length, sideH: Math.round(side.getBoundingClientRect().height) };

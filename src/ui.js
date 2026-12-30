@@ -165,16 +165,20 @@
 
   // ------------------------------------------------------------ 界面偏好：字号 / 音效（记在 localStorage，「更多」菜单里切换）
   let fontLarge = false, soundOn = false, audioCtx = null, introOff = false;
+  let ambientOn = true, flowPhase = 0;
   try {
     fontLarge = localStorage.getItem('zeguo.changjuan.font.v1') === '1';
     soundOn = localStorage.getItem('zeguo.changjuan.sound.v1') === '1';
     introOff = localStorage.getItem('zeguo.changjuan.intro.v1') === 'off';
+    const fl = localStorage.getItem('zeguo.changjuan.flow.v1');
+    ambientOn = fl === null ? !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) : fl === '1';
   } catch (e) { /* 忽略隐私模式 */ }
   function applyFont() { document.body.classList.toggle('font-lg', fontLarge); }
   function refreshMenu() {
-    const fv = $('#hmFontVal'), sv = $('#hmSoundVal');
+    const fv = $('#hmFontVal'), sv = $('#hmSoundVal'), flv = $('#hmFlowVal');
     if (fv) fv.textContent = fontLarge ? '大号' : '标准';
     if (sv) sv.textContent = soundOn ? '开' : '关';
+    if (flv) flv.textContent = ambientOn ? '开' : '关';
   }
   // 轻量 WebAudio 提示音（默认关；全部由振荡器合成，无外部音频文件）
   function sfx(kind) {
@@ -424,6 +428,7 @@
 
     // 4. 水系：江河水道（占格水域，水面相连并描岸线）与湖面
     drawWaterBodies();
+    drawWaterFlow();
     drawLakeFeatures();
 
     // 5. 水域名（会被云雾遮住）
@@ -738,6 +743,31 @@
     { text: '吴淞江', c: 23.42, r: 12.55, size: 8 }
   ];
 
+  // 江河水流的微光：沿干流与支流中心线描两列随 flowPhase 缓移的虚线（仅点缀，不改地情；画在雾下）
+  function drawWaterFlow() {
+    if (!ambientOn || !G || !S.RIVER_PATH) return;
+    const pt = rc => { const r = rc[0], c = rc[1]; return { x: S.HEXW * (c + 0.5 * (r & 1)), y: S.ROWSTEP * r }; };
+    const off = (flowPhase * 1.55) % 72;
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // 干流：宽缓的亮带 + 细碎疾行的小光点
+    smoothPath(S.RIVER_PATH.map(pt));
+    ctx.setLineDash([30, 42]); ctx.lineDashOffset = off;
+    ctx.strokeStyle = 'rgba(200,235,247,0.28)'; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.setLineDash([6, 34]); ctx.lineDashOffset = off * 1.6 + 12;
+    ctx.strokeStyle = 'rgba(232,249,255,0.55)'; ctx.lineWidth = 1.7; ctx.stroke();
+    // 支流：更细更淡
+    const trib = S.TRIBUTARIES || {};
+    for (const k of Object.keys(trib)) {
+      const pts = trib[k].map(pt);
+      if (pts.length < 2) continue;
+      smoothPath(pts);
+      ctx.setLineDash([14, 28]); ctx.lineDashOffset = off * 1.2 + k.length * 7;
+      ctx.strokeStyle = 'rgba(196,232,244,0.26)'; ctx.lineWidth = 1.7; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawRegionLabels() {
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -928,6 +958,8 @@
         html += `<br><span class="t-sub">丘陵不可种稻：若垦为旱地约 <b style="font-family:var(--serif);color:#d7e6c0">${f2(pv.y)}</b> 粮/岁</span>`;
       }
       html += `<br><span class="t-risk">${rk.approx ? '若垦为水田：' : ''}洪 <em>${pct(rk.r.hR)}</em>　涝 <em>${pct(rk.r.hW)}</em>　旱 <em>${pct(rk.r.hD)}</em></span>`;
+      if (t.settle === 0 && !S.isOwned(G, t) && S.canAct(G, t, 'found').ok) html += `<br><span class="t-hint">辖域之外：点选后可在此「立邑」（3 力）</span>`;
+      else if (S.isOwned(G, t) && t.use === 'wild' && t.terrain === 'M') html += `<br><span class="t-hint">山地不可开垦，可留作林泽渔采（1 力）</span>`;
     }
     tip.innerHTML = html;
     tip.style.display = 'block';
@@ -2029,7 +2061,7 @@
             <li><em>看地图</em>：按住地图拖动平移，滚轮缩放（以鼠标所在处为锚）；键盘 <span class="kbd">+</span> / <span class="kbd">−</span> 缩放、<span class="kbd">0</span> 看全图；右下 <span class="kbd">＋</span> <span class="kbd">－</span> <span class="kbd">全</span> 按钮亦可；缩略图显示全图、迷雾与当前视野框，点击或拖动即跳转视角。</li>
             <li><em>四层视图</em>：左上「地貌 / 水险 / 文录 / 圩迹」。「水险」层色带<em>拉伸至 0–50%</em>（0 / 10% / 20% / 30% / 40% / 50%+ 刻度），五成以上一律深红；图例并实时显示当前蓄洪损失与洪水放大倍数。</li>
             <li><em>图例可折叠</em>：地图右上「图例 ▾」点一下便收成小小的「图例 ▸」，把地图让出来；收展状态自动记住。</li>
-            <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；年份下的「<em>年表</em>」小标可点开长卷年表；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」有 <em>长卷年表 / 开卷指引 / 字号（标准·大号）/ 音效（关·开）</em>；底栏「史录」查看全卷编年。</li>
+            <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；年份下的「<em>年表</em>」小标可点开长卷年表；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」有 <em>长卷年表 / 开卷指引 / 字号（标准·大号）/ 音效（关·开）/ 江流微动（开·关）</em>；底栏「史录」查看全卷编年。</li>
             <li><em>按键</em>：<span class="kbd">1</span>–<span class="kbd">4</span> 切 地貌 / 水险 / 文录 / 圩迹；<span class="kbd">H</span> 或 <span class="kbd">?</span> 开玩法；<span class="kbd">Enter</span> 演进 / 弹窗默认钮（余力确认框默认「再想想」）；<span class="kbd">Esc</span> 关闭帮助、确认、编年、城邑、存档；<span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销上一步；<span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> 缩放与全图。窄屏（手机）时侧栏改为底部抽屉，点把手可收起 / 展开。</li>
           </ul>
         </section>
@@ -2562,6 +2594,12 @@
       refreshMenu();
       if (soundOn) sfx('act');
     });
+    $('#hmFlow').addEventListener('click', () => {
+      ambientOn = !ambientOn;
+      try { localStorage.setItem('zeguo.changjuan.flow.v1', ambientOn ? '1' : '0'); } catch (e) { /* 忽略 */ }
+      refreshMenu();
+      if (G && !modalOpen) draw();
+    });
     // 存档文件导入（隐藏的 file input，封面与存档弹窗共用）
     const fi = $('#fileImport');
     if (fi) fi.addEventListener('change', () => {
@@ -2631,6 +2669,12 @@
         else if (e.key === '0') { e.preventDefault(); fitAll(); }
       }
     });
+    // 江流微光：约 11 帧/秒的轻量重绘（弹窗、封面或切走标签页时停；一次重绘约 4ms）
+    setInterval(() => {
+      if (!G || modalOpen || !ambientOn || document.hidden || document.body.classList.contains('starting')) return;
+      flowPhase++;
+      draw();
+    }, 88);
     // 初始化画布尺寸
     computeGeo();
     drawStartBackdrop();
