@@ -893,6 +893,73 @@ body.font-lg .ig-scores b{font-size:16px;}
   .intro-foot .btn-ghost2{padding:8px 12px;font-size:12px;}
 }
 
+/* ---------------- 长卷年表 · 天时预告 ---------------- */
+button.era-sub{
+  display:inline-flex;align-items:center;gap:6px;background:none;border:none;padding:0;margin:4px 0 0;
+  font-family:var(--sans);font-size:11.5px;color:var(--muted);letter-spacing:.05em;cursor:pointer;text-align:left;
+  line-height:1.4;transition:color .13s;
+}
+button.era-sub:hover,button.era-sub:focus-visible{color:var(--gold2);outline:none;}
+.era-link{
+  font-style:normal;font-size:9.5px;line-height:1;letter-spacing:.06em;color:var(--gold2);
+  border:1px solid rgba(217,164,65,.45);border-radius:7px;padding:2px 5px;background:rgba(217,164,65,.08);white-space:nowrap;
+}
+.turn-preview{margin:8px 0 2px;padding:8px 10px 7px;border:1px solid rgba(217,164,65,.3);border-radius:2px;background:rgba(217,164,65,.045);}
+.tp-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px;}
+.tp-head b{font-size:10.5px;letter-spacing:.2em;color:var(--gold);font-weight:500;}
+.tp-head span{font-size:10.5px;color:var(--dim);letter-spacing:.03em;}
+.tp-row{display:flex;gap:7px;align-items:flex-start;font-size:11.5px;line-height:1.7;color:#c4bead;}
+.tp-txt{flex:1 1 auto;min-width:0;}
+.tp-row b{color:#f0e8d2;font-weight:600;}
+.tp-row em{font-style:normal;color:var(--gold2);}
+.tp-row i{font-style:normal;color:var(--dim);font-size:10.5px;}
+.tp-tag{flex:0 0 30px;font-size:10px;letter-spacing:.04em;color:var(--muted);border:1px solid var(--line2);border-radius:2px;text-align:center;line-height:1.55;margin-top:2px;padding:0 2px;}
+.tp-tag.next{border-color:rgba(217,164,65,.45);color:var(--gold2);}
+.cl-轻{color:#9fd07f;} .cl-中{color:#e7b45c;} .cl-重{color:#ec866c;}
+.m-next{display:block;font-size:12px;line-height:1.75;color:#c9c2b0;margin:0 0 2px;padding:7px 10px;border-left:2px solid var(--gold);background:rgba(9,18,15,.5);border-radius:0 2px 2px 0;}
+.m-next b{color:var(--gold2);font-weight:600;}
+.m-next em{font-style:normal;color:var(--gold2);}
+
+/* 年表弹窗 */
+.modal.roadmap{width:min(840px,94vw);padding:22px 26px 18px;}
+.rm-scroll{max-height:58vh;overflow-y:auto;padding-right:4px;margin-top:4px;}
+.rm-era{margin-bottom:11px;}
+.rm-era-head{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;margin-bottom:5px;padding-bottom:3px;border-bottom:1px dashed rgba(46,70,59,.6);}
+.rm-era-head b{font-family:var(--serif);font-size:13.5px;letter-spacing:.12em;color:var(--gold2);font-weight:600;}
+.rm-era-head span{font-size:10.5px;color:var(--muted);letter-spacing:.02em;}
+.rm-era-head em{font-style:normal;font-size:10.5px;color:var(--dim);margin-left:auto;}
+.rm-cells{display:grid;gap:5px;}
+.rm-cell{position:relative;border:1px solid var(--line);background:rgba(9,18,15,.55);border-radius:2px;padding:5px 6px 5px;min-height:62px;cursor:default;transition:border-color .12s;}
+.rm-cell:hover{border-color:rgba(217,164,65,.55);}
+.rm-cell.past{opacity:.72;}
+.rm-cell.has-ev{border-color:rgba(217,164,65,.3);background:rgba(217,164,65,.05);}
+.rm-cell.now{border-color:var(--gold);box-shadow:0 0 0 1px rgba(217,164,65,.38) inset, 0 0 14px rgba(217,164,65,.16);opacity:1;}
+.rc-top{display:flex;align-items:center;gap:4px;line-height:1;}
+.rc-n{font-family:var(--serif);font-size:12.5px;color:#e6dfcc;font-weight:600;}
+.rc-ev{font-style:normal;font-size:9px;color:var(--gold2);}
+.rc-now{font-style:normal;margin-left:auto;font-size:9.5px;color:#1a1306;background:var(--gold);border-radius:2px;padding:1px 4px;line-height:1.2;}
+.rc-yr{font-size:10px;color:var(--muted);margin-top:3px;letter-spacing:.01em;white-space:nowrap;}
+.rc-cli{display:flex;gap:5px;font-size:9.5px;color:var(--dim);margin-top:2px;white-space:nowrap;}
+.rc-cli span{color:var(--muted);}
+.rc-cli .cl-hi{color:#e7957e;}
+.rc-res{font-size:9.5px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rm-cell.now .rc-res{color:var(--gold2);}
+.rm-foot{display:flex;flex-wrap:wrap;gap:5px 16px;font-size:10.5px;color:var(--dim);line-height:1.7;margin-top:6px;padding-top:7px;border-top:1px dashed var(--line);}
+.rm-foot span{display:inline-flex;align-items:center;gap:5px;}
+body.font-lg .turn-preview .tp-row, body.font-lg .m-next{font-size:13px;}
+body.font-lg .rm-era-head b{font-size:15px;}
+body.font-lg .rc-n{font-size:14px;}
+body.font-lg .rc-yr, body.font-lg .rc-res, body.font-lg .rc-cli{font-size:11px;}
+@media (max-width: 820px){
+  .modal.roadmap{padding:15px 12px 13px;}
+  .rm-scroll{max-height:60vh;max-height:60dvh;}
+  .rm-cells{gap:4px !important;}
+  .rm-cell{padding:4px 4px;min-height:56px;}
+  .rc-yr{font-size:9px;}
+  .rc-cli,.rc-res{font-size:8.5px;}
+  .rm-era-head em{margin-left:0;flex-basis:100%;}
+}
+
 </style>
 </head>
 <body>
@@ -907,7 +974,7 @@ body.font-lg .ig-scores b{font-size:16px;}
         <div class="era-year" id="hudYear">公元前 8050 年</div>
         <button class="goal-btn" id="btnGoal" data-tip="goal" type="button">游戏目标？</button>
       </div>
-      <div class="era-sub" id="hudEra">距今 10,000 年 · 稻作萌芽</div>
+      <button type="button" class="era-sub" id="hudEra" title="打开长卷年表：三十幕的天时、史事与已往">距今 10,000 年 · 稻作萌芽<i class="era-link">年表</i></button>
     </div>
     <div class="stats">
       <div class="stat" data-tip="pop" tabindex="0"><span>人口</span><b id="hudPop">—</b></div>
@@ -922,6 +989,7 @@ body.font-lg .ig-scores b{font-size:16px;}
       <button class="ghost" id="btnMore" aria-haspopup="true" title="字号 / 音效">更多 ▾</button>
       <button class="ghost" id="btnRestart">重开</button>
       <div id="hudMenu" class="hud-menu" hidden>
+        <button type="button" class="hm-row" id="hmRoadmap"><span>长卷年表</span><b>查看</b></button>
         <button type="button" class="hm-row" id="hmIntro"><span>开卷指引</span><b>重看</b></button>
         <button type="button" class="hm-row" id="hmFont"><span>字号</span><b id="hmFontVal">标准</b></button>
         <button type="button" class="hm-row" id="hmSound"><span>音效</span><b id="hmSoundVal">关</b></button>
@@ -1170,17 +1238,20 @@ body.font-lg .ig-scores b{font-size:16px;}
     {
       id: 'rice', name: '稻作先民', tag: '水田为本',
       desc: '长江中下游最早的一批稻作村落。水田已开、陂塘初凿；深谙水之利，亦知水之患。',
-      bonus: '水田旱损 −12%', mods: { paddyDrought: 0.88, forageBonus: 1.0, dryDrought: 1.0 }, pop: 13
+      bonus: '水田旱损 −14%；陂塘抗旱之力 +15%',
+      mods: { paddyDrought: 0.86, forageBonus: 1.0, dryDrought: 1.0, pondMult: 1.15 }, pop: 13
     },
     {
       id: 'forage', name: '渔猎泽民', tag: '泽畔为生',
-      desc: '以湖荡为田园，以舟楫为耒耜。渔捞采集不惧水旱，却难养众多人口。',
-      bonus: '渔猎采集产出 +25%', mods: { paddyDrought: 1.0, forageBonus: 1.25, dryDrought: 1.0 }, pop: 12
+      desc: '以湖荡为田园，以舟楫为耒耜。渔捞采集不惧水旱，江河湖荡之利尤厚，却难养众多人口。',
+      bonus: '渔猎采集 +32%；江河湖荡渔利 +50%',
+      mods: { paddyDrought: 1.0, forageBonus: 1.32, dryDrought: 1.0, waterBonus: 1.5 }, pop: 12
     },
     {
       id: 'millet', name: '旱作先民', tag: '岗地为田',
-      desc: '先民在岗地高埠之上种粟栽麻，避开水泽之患；水田尚是稀罕之物。',
-      bonus: '旱地旱损 −22%', mods: { paddyDrought: 1.05, forageBonus: 1.0, dryDrought: 0.78 }, pop: 13
+      desc: '先民在岗地高埠之上种粟栽麻，避开水泽之患；耐旱而薄收，宜于丘陵高埠。',
+      bonus: '旱地旱损 −24%；旱地岁入 +18%',
+      mods: { paddyDrought: 1.05, forageBonus: 1.0, dryDrought: 0.76, dryBonus: 1.18 }, pop: 13
     }
   ];
 
@@ -1305,8 +1376,11 @@ body.font-lg .ig-scores b{font-size:16px;}
         paddyDrought: origin.mods.paddyDrought,
         forageBonus: origin.mods.forageBonus,
         dryDrought: origin.mods.dryDrought,
+        dryBonus: origin.mods.dryBonus || 1,
+        waterBonus: origin.mods.waterBonus || 1,
+        pondMult: origin.mods.pondMult || 1,
         polderYield: 1.0, storageWeight: 1.0,
-        riceBonus: 0, pondMult: 1, gpBonus: 0, settleDiscount: 0
+        riceBonus: 0, gpBonus: 0, settleDiscount: 0
       },
       buffs: { paddyShield: 0, forage: 0, mortShield: 0 },
       floodReg: [1, 1, 1, 1, 1],
@@ -1445,12 +1519,12 @@ body.font-lg .ig-scores b{font-size:16px;}
       return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: Math.max(tile.proxRiver, tile.proxLake), mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
     }
     if (use === 'river') {
-      const y = USE.river.base * Math.pow(era.mult, 0.7) * (state.mods.forageBonus > 1 ? 1.05 : 1);
+      const y = USE.river.base * Math.pow(era.mult, 0.7) * (state.mods.waterBonus || 1);
       return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: 1, mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
     }
     if (use === 'wetland') {
       const tMul = tile.terrain === 'W' ? 1 : tile.terrain === 'D' ? 0.78 : tile.terrain === 'B' ? 0.8 : tile.terrain === 'E' ? 0.6 : 0.5;
-      const y = USE.wetland.base * Math.pow(era.mult, 0.7) * tMul * (state.mods.forageBonus > 1 ? 1.05 : 1);
+      const y = USE.wetland.base * Math.pow(era.mult, 0.7) * tMul * (state.mods.waterBonus || 1);
       return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: 1, mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
     }
 
@@ -1470,6 +1544,7 @@ body.font-lg .ig-scores b{font-size:16px;}
     if (use === 'polder') pot *= state.mods.polderYield;
     if (use === 'paddy' || use === 'polder') pot *= 1 + (state.mods.riceBonus || 0);
     if (use === 'forage') pot *= state.mods.forageBonus * (state.buffs.forage > 0 ? 1.3 : 1);
+    if (use === 'dry') pot *= (state.mods.dryBonus || 1);
 
     let yMul = 1;
     if ((use === 'paddy' || use === 'polder' || use === 'dry') && tile.trait === 'silt') yMul = 1.15;
@@ -1763,6 +1838,15 @@ body.font-lg .ig-scores b{font-size:16px;}
       options: [
         { label: '固守水乡，蓄水保稻', effect: '未来 2 回合水田旱损 −50%', msg: '村社疏浚沟渠、蓄水保稻。', apply(s) { s.buffs.paddyShield = Math.max(s.buffs.paddyShield, 2); } },
         { label: '广收山林，渔采为备', effect: '未来 2 回合渔猎采集产出 +30%', msg: '村社扩大渔采范围，以备荒年。', apply(s) { s.buffs.forage = Math.max(s.buffs.forage, 2); } }
+      ]
+    },
+    6: {
+      id: 'evricefish', turn: 6, kicker: '距今约 7,000 年 · 稻作扩张',
+      title: '饭稻羹鱼',
+      body: '湖荡之间，稻花与鱼跃并见。沼泽低地的稻作已渐成气候，舟楫往来于河湖之上——是继续筑埭蓄水、把水田向低地铺开，还是以舟楫渔捞为业，向湖荡求食？',
+      options: [
+        { label: '筑埭蓄水，广辟水田', effect: '陂塘抗旱之力永久 +25%', msg: '村社筑埭蓄水，陂塘之利渐广。', apply(s) { s.mods.pondMult *= 1.25; } },
+        { label: '饭稻羹鱼，舟楫为业', effect: '渔采与江河湖荡渔利永久 +15%', msg: '族人操舟入湖，渔捞之利日增。', apply(s) { s.mods.forageBonus *= 1.15; s.mods.waterBonus *= 1.15; } }
       ]
     },
     11: {
@@ -2188,7 +2272,7 @@ body.font-lg .ig-scores b{font-size:16px;}
         tiles: d.tiles,
         regions: REGIONS.map(r => ({ id: r.id, name: r.name, short: r.short, survey: (d.regions && d.regions[r.id] && d.regions[r.id].survey) || 0 })),
         pop: d.pop, gp: d.gp, gpMax: d.gpMax,
-        mods: Object.assign({ paddyDrought: 1, forageBonus: 1, dryDrought: 1, polderYield: 1, storageWeight: 1, riceBonus: 0, pondMult: 1, gpBonus: 0, settleDiscount: 0 }, d.mods), buffs: d.buffs,
+        mods: Object.assign({ paddyDrought: 1, forageBonus: 1, dryDrought: 1, dryBonus: 1, waterBonus: 1, polderYield: 1, storageWeight: 1, riceBonus: 0, pondMult: 1, gpBonus: 0, settleDiscount: 0 }, d.mods), buffs: d.buffs,
         floodReg: d.floodReg, lakeExpanded: !!d.lakeExpanded, log: d.log || [], metrics: d.metrics,
         history: Array.isArray(d.history) ? d.history : [],
         origin: originById(d.originId), _ver: 1
@@ -3448,12 +3532,12 @@ body.font-lg .ig-scores b{font-size:16px;}
     if (!G) return;
     if (G.ended) {
       $('#hudYear').textContent = '公元 1500 年';
-      $('#hudEra').textContent = '终卷 · 万古江流';
+      $('#hudEra').innerHTML = '终卷 · 万古江流<i class="era-link">年表</i>';
     } else {
       const ti = Math.min(G.turn, S.TURNS.length - 1);
       const era = S.ERAS[S.eraOf(S.TURN_STARTS[ti])];
       $('#hudYear').textContent = S.bigYear(ti);
-      $('#hudEra').textContent = `距今 ${S.TURNS[ti].startBP.toLocaleString('en-US')} 年 · ${era.name} · 第 ${ti + 1}/${S.TURNS.length} 幕`;
+      $('#hudEra').innerHTML = `距今 ${S.TURNS[ti].startBP.toLocaleString('en-US')} 年 · ${era.name} · 第 ${ti + 1}/${S.TURNS.length} 幕<i class="era-link">年表</i>`;
     }
     $('#hudPop').innerHTML = `${G.pop.toFixed(1)}<small>万</small>`;
     const foodEl = $('#hudFood');
@@ -3632,6 +3716,7 @@ body.font-lg .ig-scores b{font-size:16px;}
     return `
       <div class="side-kicker">流 域 总 览</div>
       <div class="overview-intro">点选已探明的地片，可查看其岁入、三险与可行之策。未选地片时，可在此督导各区「岁修」与「考古调查」（调查须本区已有聚落）。</div>
+      ${nextTurnPreview()}
       <div class="sec"><div class="sec-h">五 区 大 势</div>${rows}</div>
       <div class="tips">
         <b>治理要诀</b><br>
@@ -4252,7 +4337,7 @@ body.font-lg .ig-scores b{font-size:16px;}
             <li><em>看地图</em>：按住地图拖动平移，滚轮缩放（以鼠标所在处为锚）；键盘 <span class="kbd">+</span> / <span class="kbd">−</span> 缩放、<span class="kbd">0</span> 看全图；右下 <span class="kbd">＋</span> <span class="kbd">－</span> <span class="kbd">全</span> 按钮亦可；缩略图显示全图、迷雾与当前视野框，点击或拖动即跳转视角。</li>
             <li><em>四层视图</em>：左上「地貌 / 水险 / 文录 / 圩迹」。「水险」层色带<em>拉伸至 0–50%</em>（0 / 10% / 20% / 30% / 40% / 50%+ 刻度），五成以上一律深红；图例并实时显示当前蓄洪损失与洪水放大倍数。</li>
             <li><em>图例可折叠</em>：地图右上「图例 ▾」点一下便收成小小的「图例 ▸」，把地图让出来；收展状态自动记住。</li>
-            <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」可切 <em>字号（标准 / 大号）</em> 与 <em>音效（关 / 开）</em>；底栏「史录」查看全卷编年。</li>
+            <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；年份下的「<em>年表</em>」小标可点开长卷年表；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」有 <em>长卷年表 / 开卷指引 / 字号（标准·大号）/ 音效（关·开）</em>；底栏「史录」查看全卷编年。</li>
             <li><em>按键</em>：<span class="kbd">1</span>–<span class="kbd">4</span> 切 地貌 / 水险 / 文录 / 圩迹；<span class="kbd">H</span> 或 <span class="kbd">?</span> 开玩法；<span class="kbd">Enter</span> 演进 / 弹窗默认钮（余力确认框默认「再想想」）；<span class="kbd">Esc</span> 关闭帮助、确认、编年、城邑、存档；<span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销上一步；<span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> 缩放与全图。窄屏（手机）时侧栏改为底部抽屉，点把手可收起 / 展开。</li>
           </ul>
         </section>
@@ -4264,6 +4349,7 @@ body.font-lg .ig-scores b{font-size:16px;}
             <li><em>史事</em>：每逢关键年代，会有史事请你在两条道路间抉择。弹窗会先把镜头带到<em>现场</em>——相关子区的辖域、田亩、邑数与岁入列在「现场」栏里；若某一选择会淹没地块（如「舍南保北」），将受波及的地片会以<em>虚线橙圈</em>标出。</li>
             <li><em>预计余粮</em>：顶栏「余粮」显示本幕<em>预计</em>余粮率（数字前标「预」），由当前辖域田亩的期望岁入算出；结算后以实收为准。低于 97% 时底栏预警「恐闹饥荒」。</li>
             <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；底栏「史录」查编年；顶栏「城邑」列出诸邑。</li>
+            <li><em>天时与年表</em>：总览顶部的「天时预告」写明本幕洪 / 旱压力（轻 · 中 · 重），并预告演进后的下一幕天时与将逢的史事；「仍要演进」确认框里也附同一句。点年份下的「<em>年表</em>」小标或「更多 ▾ → 长卷年表」，可看三十幕的六时代、每幕天时、◆ 史事与已往结算（余粮率 · 人口），「今」金框即当前幕。</li>
             <li><em>开卷指引</em>　每启新卷，落笔之后会先弹出「开卷指引」：一屏写明<em>目标</em>（三维计分、等第、六种品题）与<em>四步操作</em>（点地片 / 花治理力 / 看余粮 / 演进），并点出本卷立邑之地。按 <span class="kbd">Enter</span> 或「开始经营」即可开打，关闭后「起步三事」与「演进」各闪两下金边。勾选「以后开卷不再自动弹出」可免去，随时在「更多 ▾ → 开卷指引」重看。</li>
             <li><em>起步清单</em>：头三幕侧栏上方有一张「起步三事」小清单——垦一块田、做一次调查、演进到下一幕；做完一项勾一项，三项皆成即自动消失，也可点「收起」。</li>
           </ul>
@@ -4409,6 +4495,80 @@ body.font-lg .ig-scores b{font-size:16px;}
     }));
   }
 
+  // ------------------------------------------------------------ 长卷年表（三十幕：天时 / 史事 / 已往）与下一幕预告
+  // 气候压力三档：洪 / 旱  轻 · 中 · 重
+  function climateTags(t) {
+    const c = S.climate(Math.max(0, Math.min(S.TURNS.length - 1, t)));
+    const lv = (v, a, b) => v < a ? '轻' : v < b ? '中' : '重';
+    return { flood: lv(c.floodPress, 0.74, 0.88), drought: lv(c.droughtPress, 0.28, 0.44), floodV: c.floodPress, droughtV: c.droughtPress };
+  }
+  // 总览顶部与「仍有余力」确认框共用：本幕天时 + 演进之后的天时与史事预告
+  function nextTurnPreview(short) {
+    if (!G || G.ended) return '';
+    const t = G.turn, n = S.TURNS.length;
+    const cur = climateTags(t);
+    const era = S.ERAS[S.eraOf(S.TURN_STARTS[t])];
+    let next;
+    if (t + 1 >= n) next = '若演进 → <b>终卷结算</b>：生民 · 永续 · 文录三维定评。';
+    else {
+      const nx = climateTags(t + 1), nev = S.eventForTurn(t + 1);
+      const nxEra = S.ERAS[S.eraOf(S.TURN_STARTS[t + 1])];
+      next = `若演进 → 第 <b>${t + 2}</b> 幕（${S.bigYear(t + 1)} · ${nxEra.name}）：天时 洪<b>${nx.flood}</b> · 旱<b>${nx.drought}</b>${nev ? `；将逢史事「<em>${nev.title}</em>」` : ''}`;
+    }
+    if (short) return `<span class="tp-inline">本幕天时 洪<b>${cur.flood}</b> · 旱<b>${cur.drought}</b>；${next}</span>`;
+    return `<div class="turn-preview">
+      <div class="tp-head"><b>天 时 预 告</b><span>第 ${t + 1}/${n} 幕 · ${era.name}</span></div>
+      <div class="tp-row"><span class="tp-tag">本幕</span><span class="tp-txt">洪压 <b class="cl-${cur.flood}">${cur.flood}</b> <i>${cur.floodV.toFixed(2)}</i> · 旱压 <b class="cl-${cur.drought}">${cur.drought}</b> <i>${cur.droughtV.toFixed(2)}</i></span></div>
+      <div class="tp-row"><span class="tp-tag next">演进</span><span class="tp-txt">${next}</span></div>
+    </div>`;
+  }
+  function showRoadmap() {
+    if (!G) return;
+    const T = S.TURNS.length;
+    const hist = {};
+    (G.history || []).forEach(h => { hist[h.t] = h; });
+    const cur = G.ended ? -1 : G.turn;
+    const eraTurns = {};
+    for (let t = 0; t < T; t++) { const e = S.eraOf(S.TURN_STARTS[t]); (eraTurns[e] = eraTurns[e] || []).push(t); }
+    const cell = t => {
+      const ev = S.eventForTurn(t);
+      const cl = climateTags(t);
+      const h = hist[t];
+      const st = t === cur ? ' now' : (t < G.turn || G.ended) ? ' past' : '';
+      let yr = S.bigYear(t).replace('公元前 ', '前').replace('公元 ', '');
+      const res = t === cur ? `预 ${Math.round(S.projectedFood(G).ratio * 100)}%` : (h ? `${Math.round((h.ratio || 0) * 100)}% · ${Math.round(h.pop || 0)}万` : '—');
+      const tipLines = [`第 ${t + 1} 幕 · ${S.bigYear(t)} · ${S.ERAS[S.eraOf(S.TURN_STARTS[t])].name}`,
+        `天时：洪${cl.flood}（${cl.floodV.toFixed(2)}）· 旱${cl.drought}（${cl.droughtV.toFixed(2)}）`];
+      if (ev) tipLines.push(`史事：${ev.title}——${ev.kicker}`);
+      if (h) tipLines.push(`结算：余粮率 ${Math.round(h.ratio * 100)}% · 人口 ${h.pop.toFixed(1)} 万`);
+      return `<div class="rm-cell${st}${ev ? ' has-ev' : ''}" title="${tipLines.join('\n')}">
+        <div class="rc-top"><span class="rc-n">${t + 1}</span>${ev ? '<i class="rc-ev">◆</i>' : ''}${t === cur ? '<em class="rc-now">今</em>' : ''}</div>
+        <div class="rc-yr">${yr}</div>
+        <div class="rc-cli"><span class="${cl.flood === '重' ? 'cl-hi' : ''}">洪${cl.flood}</span><span class="${cl.drought === '重' ? 'cl-hi' : ''}">旱${cl.drought}</span></div>
+        <div class="rc-res">${res}</div>
+      </div>`;
+    };
+    const blocks = Object.keys(eraTurns).map(k => {
+      const e = +k, arr = eraTurns[k], era = S.ERAS[e];
+      const first = S.TURNS[arr[0]], last = S.TURNS[arr[arr.length - 1]];
+      const evs = arr.map(t => S.eventForTurn(t)).filter(Boolean).map(ev => `「${ev.title}」`).join('');
+      return `<div class="rm-era">
+        <div class="rm-era-head"><b>${era.name}</b><span>第 ${arr[0] + 1}–${arr[arr.length - 1] + 1} 幕 · 距今 ${first.startBP.toLocaleString('en-US')}–${last.endBP.toLocaleString('en-US')} 年</span><em>${era.full}${evs ? ' · 史事 ' + evs : ''}</em></div>
+        <div class="rm-cells" style="grid-template-columns:repeat(${Math.min(8, Math.max(arr.length, 3))},1fr)">${arr.map(cell).join('')}</div>
+      </div>`;
+    }).join('');
+    openModal(`
+      <div class="modal roadmap">
+        <div class="m-kicker">长 卷 年 表 · 三 十 幕 · 六 时 代</div>
+        <h2 class="m-title">天时、史事与已往</h2>
+        <div class="chron-sub">每格一幕：上为幕次与年代，中为天时（洪 / 旱的常年压力：轻 · 中 · 重），下为已往的结算（余粮率 · 人口）或当前幕的预计余粮。◆ 为史事之幕，金框「今」为当前幕。悬停可看明细。</div>
+        <div class="rm-scroll">${blocks}</div>
+        <div class="rm-foot"><span><i class="rc-ev">◆</i> 史事之幕</span><span><b class="rc-now">今</b> 当前幕</span><span>天时据本卷气候序列，逐年固定；丰歉、灾伤与决口仍由随机掷定。</span></div>
+        <div class="m-actions"><button class="btn-ghost2" id="roadmapClose">关闭</button></div>
+      </div>`);
+    $('#roadmapClose').addEventListener('click', closeModal);
+  }
+
   // ------------------------------------------------------------ 开卷指引（新局开始时的醒目弹窗：目标 + 简要操作）
   // 关闭指引后，起步清单与「演进 · 下一幕」各闪两下金边，把视线引到下一步
   function pulseGuides() {
@@ -4451,7 +4611,7 @@ body.font-lg .ig-scores b{font-size:16px;}
           <div class="is-item"><i>3</i><div><b>看余粮</b>　顶栏「余粮」带「预」字＝本幕<b>预计</b>余粮率，随行动即时变；低于 97% 底栏会报警。悬停顶栏四项与「游戏目标？」可读明细。</div></div>
           <div class="is-item"><i>4</i><div><b>演进</b>　点底栏「演进 · 下一幕」或按 <b>Enter</b> 结算岁入与天时；余力未用会先问一句，误点可「回退此幕」。</div></div>
         </div>
-        <div class="intro-here"><b>此刻</b>　先民已在 <b>${where}</b> 立邑：金线以内 <b>${ringN} 格</b>可开垦；视野边缘的荒地可「立邑」（3 力）拓土。侧栏上方的「<b>起步三事</b>」会带你走完头三幕。</div>
+        <div class="intro-here"><b>此刻</b>　先民已在 <b>${where}</b> 立邑：金线以内 <b>${ringN} 格</b>可开垦；视野边缘的荒地可「立邑」（3 力）拓土。侧栏上方的「<b>起步三事</b>」会带你走完头三幕；年份下的「<b>年表</b>」可查三十幕的天时、史事与已往。</div>
         <div class="intro-foot">
           <label class="intro-never"><input type="checkbox" id="introNever"${introOff ? ' checked' : ''}><span class="nv-long">以后开卷不再自动弹出（可在「更多 ▾ → 开卷指引」重看）</span><span class="nv-short">以后开卷不再自动弹出</span></label>
           <div class="m-actions">
@@ -4520,6 +4680,7 @@ body.font-lg .ig-scores b{font-size:16px;}
         <h2 class="m-title">这就演进到下一幕？</h2>
         <p class="m-body">本幕还有 <b>${G.gp}</b> 点治理力未用——${G.gp <= 1 ? '若本区尚有未查之邑，余 1 力正好做一次考古调查；' : '垦田、凿塘、筑堤、围圩、升格、立邑或调查，皆须耗力；'}未用之数不累积到下一幕。</p>
         <p class="m-body">本幕预计余粮率 <b class="${rCls}">${rPct}%</b>（辖域岁入 ${pf.supply.toFixed(1)} ÷ 口粮之需 ${pf.need.toFixed(1)}）。</p>
+        <p class="m-next">${nextTurnPreview(true)}</p>
         <div class="m-actions"><button class="btn-ghost2" id="endCancel">再想想</button><button class="btn-main" id="endConfirmGo">仍要演进 →</button></div>
       </div>`);
     $('#endCancel').addEventListener('click', closeModal);
@@ -4695,6 +4856,8 @@ body.font-lg .ig-scores b{font-size:16px;}
     const menu = $('#hudMenu');
     $('#btnMore').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; });
     document.addEventListener('click', e => { if (menu && !menu.hidden && !e.target.closest('#hudMenu') && !e.target.closest('#btnMore')) menu.hidden = true; });
+    $('#hudEra').addEventListener('click', () => { if (G && !modalOpen) showRoadmap(); });
+    $('#hmRoadmap').addEventListener('click', () => { menu.hidden = true; if (G) showRoadmap(); });
     $('#hmIntro').addEventListener('click', () => { menu.hidden = true; if (G) showIntro(); });
     $('#hmFont').addEventListener('click', () => {
       fontLarge = !fontLarge;
@@ -4754,7 +4917,7 @@ body.font-lg .ig-scores b{font-size:16px;}
       if (e.key === 'Escape') {
         if (menu && !menu.hidden) { menu.hidden = true; return; }
         if (modalOpen) {
-          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro')) { e.preventDefault(); closeModal(); return; }
+          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro, .modal.roadmap')) { e.preventDefault(); closeModal(); return; }
         }
       }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
@@ -4764,7 +4927,7 @@ body.font-lg .ig-scores b{font-size:16px;}
       if (e.key === 'Enter' && document.activeElement === document.body) {
         if (modalOpen) {
           const cf = document.querySelector('.modal.confirm');
-          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose, #introGo');
+          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose, #introGo, #roadmapClose');
           if (b) { e.preventDefault(); b.click(); }
         } else if (G && !G.ended) { e.preventDefault(); endTurn(); }
       }

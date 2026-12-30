@@ -19,7 +19,7 @@
         <div class="era-year" id="hudYear">公元前 8050 年</div>
         <button class="goal-btn" id="btnGoal" data-tip="goal" type="button">游戏目标？</button>
       </div>
-      <div class="era-sub" id="hudEra">距今 10,000 年 · 稻作萌芽</div>
+      <button type="button" class="era-sub" id="hudEra" title="打开长卷年表：三十幕的天时、史事与已往">距今 10,000 年 · 稻作萌芽<i class="era-link">年表</i></button>
     </div>
     <div class="stats">
       <div class="stat" data-tip="pop" tabindex="0"><span>人口</span><b id="hudPop">—</b></div>
@@ -34,6 +34,7 @@
       <button class="ghost" id="btnMore" aria-haspopup="true" title="字号 / 音效">更多 ▾</button>
       <button class="ghost" id="btnRestart">重开</button>
       <div id="hudMenu" class="hud-menu" hidden>
+        <button type="button" class="hm-row" id="hmRoadmap"><span>长卷年表</span><b>查看</b></button>
         <button type="button" class="hm-row" id="hmIntro"><span>开卷指引</span><b>重看</b></button>
         <button type="button" class="hm-row" id="hmFont"><span>字号</span><b id="hmFontVal">标准</b></button>
         <button type="button" class="hm-row" id="hmSound"><span>音效</span><b id="hmSoundVal">关</b></button>

@@ -206,17 +206,20 @@
     {
       id: 'rice', name: '稻作先民', tag: '水田为本',
       desc: '长江中下游最早的一批稻作村落。水田已开、陂塘初凿；深谙水之利，亦知水之患。',
-      bonus: '水田旱损 −12%', mods: { paddyDrought: 0.88, forageBonus: 1.0, dryDrought: 1.0 }, pop: 13
+      bonus: '水田旱损 −14%；陂塘抗旱之力 +15%',
+      mods: { paddyDrought: 0.86, forageBonus: 1.0, dryDrought: 1.0, pondMult: 1.15 }, pop: 13
     },
     {
       id: 'forage', name: '渔猎泽民', tag: '泽畔为生',
-      desc: '以湖荡为田园，以舟楫为耒耜。渔捞采集不惧水旱，却难养众多人口。',
-      bonus: '渔猎采集产出 +25%', mods: { paddyDrought: 1.0, forageBonus: 1.25, dryDrought: 1.0 }, pop: 12
+      desc: '以湖荡为田园，以舟楫为耒耜。渔捞采集不惧水旱，江河湖荡之利尤厚，却难养众多人口。',
+      bonus: '渔猎采集 +32%；江河湖荡渔利 +50%',
+      mods: { paddyDrought: 1.0, forageBonus: 1.32, dryDrought: 1.0, waterBonus: 1.5 }, pop: 12
     },
     {
       id: 'millet', name: '旱作先民', tag: '岗地为田',
-      desc: '先民在岗地高埠之上种粟栽麻，避开水泽之患；水田尚是稀罕之物。',
-      bonus: '旱地旱损 −22%', mods: { paddyDrought: 1.05, forageBonus: 1.0, dryDrought: 0.78 }, pop: 13
+      desc: '先民在岗地高埠之上种粟栽麻，避开水泽之患；耐旱而薄收，宜于丘陵高埠。',
+      bonus: '旱地旱损 −24%；旱地岁入 +18%',
+      mods: { paddyDrought: 1.05, forageBonus: 1.0, dryDrought: 0.76, dryBonus: 1.18 }, pop: 13
     }
   ];
 
@@ -341,8 +344,11 @@
         paddyDrought: origin.mods.paddyDrought,
         forageBonus: origin.mods.forageBonus,
         dryDrought: origin.mods.dryDrought,
+        dryBonus: origin.mods.dryBonus || 1,
+        waterBonus: origin.mods.waterBonus || 1,
+        pondMult: origin.mods.pondMult || 1,
         polderYield: 1.0, storageWeight: 1.0,
-        riceBonus: 0, pondMult: 1, gpBonus: 0, settleDiscount: 0
+        riceBonus: 0, gpBonus: 0, settleDiscount: 0
       },
       buffs: { paddyShield: 0, forage: 0, mortShield: 0 },
       floodReg: [1, 1, 1, 1, 1],
@@ -481,12 +487,12 @@
       return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: Math.max(tile.proxRiver, tile.proxLake), mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
     }
     if (use === 'river') {
-      const y = USE.river.base * Math.pow(era.mult, 0.7) * (state.mods.forageBonus > 1 ? 1.05 : 1);
+      const y = USE.river.base * Math.pow(era.mult, 0.7) * (state.mods.waterBonus || 1);
       return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: 1, mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
     }
     if (use === 'wetland') {
       const tMul = tile.terrain === 'W' ? 1 : tile.terrain === 'D' ? 0.78 : tile.terrain === 'B' ? 0.8 : tile.terrain === 'E' ? 0.6 : 0.5;
-      const y = USE.wetland.base * Math.pow(era.mult, 0.7) * tMul * (state.mods.forageBonus > 1 ? 1.05 : 1);
+      const y = USE.wetland.base * Math.pow(era.mult, 0.7) * tMul * (state.mods.waterBonus || 1);
       return { y, pot: y, h: 0, hR: 0, hW: 0, hD: 0, wa: 1, mit: 0, storage: ctx.storage, floodAmp: ctx.floodAmp };
     }
 
@@ -506,6 +512,7 @@
     if (use === 'polder') pot *= state.mods.polderYield;
     if (use === 'paddy' || use === 'polder') pot *= 1 + (state.mods.riceBonus || 0);
     if (use === 'forage') pot *= state.mods.forageBonus * (state.buffs.forage > 0 ? 1.3 : 1);
+    if (use === 'dry') pot *= (state.mods.dryBonus || 1);
 
     let yMul = 1;
     if ((use === 'paddy' || use === 'polder' || use === 'dry') && tile.trait === 'silt') yMul = 1.15;
@@ -799,6 +806,15 @@
       options: [
         { label: '固守水乡，蓄水保稻', effect: '未来 2 回合水田旱损 −50%', msg: '村社疏浚沟渠、蓄水保稻。', apply(s) { s.buffs.paddyShield = Math.max(s.buffs.paddyShield, 2); } },
         { label: '广收山林，渔采为备', effect: '未来 2 回合渔猎采集产出 +30%', msg: '村社扩大渔采范围，以备荒年。', apply(s) { s.buffs.forage = Math.max(s.buffs.forage, 2); } }
+      ]
+    },
+    6: {
+      id: 'evricefish', turn: 6, kicker: '距今约 7,000 年 · 稻作扩张',
+      title: '饭稻羹鱼',
+      body: '湖荡之间，稻花与鱼跃并见。沼泽低地的稻作已渐成气候，舟楫往来于河湖之上——是继续筑埭蓄水、把水田向低地铺开，还是以舟楫渔捞为业，向湖荡求食？',
+      options: [
+        { label: '筑埭蓄水，广辟水田', effect: '陂塘抗旱之力永久 +25%', msg: '村社筑埭蓄水，陂塘之利渐广。', apply(s) { s.mods.pondMult *= 1.25; } },
+        { label: '饭稻羹鱼，舟楫为业', effect: '渔采与江河湖荡渔利永久 +15%', msg: '族人操舟入湖，渔捞之利日增。', apply(s) { s.mods.forageBonus *= 1.15; s.mods.waterBonus *= 1.15; } }
       ]
     },
     11: {
@@ -1224,7 +1240,7 @@
         tiles: d.tiles,
         regions: REGIONS.map(r => ({ id: r.id, name: r.name, short: r.short, survey: (d.regions && d.regions[r.id] && d.regions[r.id].survey) || 0 })),
         pop: d.pop, gp: d.gp, gpMax: d.gpMax,
-        mods: Object.assign({ paddyDrought: 1, forageBonus: 1, dryDrought: 1, polderYield: 1, storageWeight: 1, riceBonus: 0, pondMult: 1, gpBonus: 0, settleDiscount: 0 }, d.mods), buffs: d.buffs,
+        mods: Object.assign({ paddyDrought: 1, forageBonus: 1, dryDrought: 1, dryBonus: 1, waterBonus: 1, polderYield: 1, storageWeight: 1, riceBonus: 0, pondMult: 1, gpBonus: 0, settleDiscount: 0 }, d.mods), buffs: d.buffs,
         floodReg: d.floodReg, lakeExpanded: !!d.lakeExpanded, log: d.log || [], metrics: d.metrics,
         history: Array.isArray(d.history) ? d.history : [],
         origin: originById(d.originId), _ver: 1

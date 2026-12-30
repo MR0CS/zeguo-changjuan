@@ -1224,12 +1224,12 @@
     if (!G) return;
     if (G.ended) {
       $('#hudYear').textContent = '公元 1500 年';
-      $('#hudEra').textContent = '终卷 · 万古江流';
+      $('#hudEra').innerHTML = '终卷 · 万古江流<i class="era-link">年表</i>';
     } else {
       const ti = Math.min(G.turn, S.TURNS.length - 1);
       const era = S.ERAS[S.eraOf(S.TURN_STARTS[ti])];
       $('#hudYear').textContent = S.bigYear(ti);
-      $('#hudEra').textContent = `距今 ${S.TURNS[ti].startBP.toLocaleString('en-US')} 年 · ${era.name} · 第 ${ti + 1}/${S.TURNS.length} 幕`;
+      $('#hudEra').innerHTML = `距今 ${S.TURNS[ti].startBP.toLocaleString('en-US')} 年 · ${era.name} · 第 ${ti + 1}/${S.TURNS.length} 幕<i class="era-link">年表</i>`;
     }
     $('#hudPop').innerHTML = `${G.pop.toFixed(1)}<small>万</small>`;
     const foodEl = $('#hudFood');
@@ -1408,6 +1408,7 @@
     return `
       <div class="side-kicker">流 域 总 览</div>
       <div class="overview-intro">点选已探明的地片，可查看其岁入、三险与可行之策。未选地片时，可在此督导各区「岁修」与「考古调查」（调查须本区已有聚落）。</div>
+      ${nextTurnPreview()}
       <div class="sec"><div class="sec-h">五 区 大 势</div>${rows}</div>
       <div class="tips">
         <b>治理要诀</b><br>
@@ -2028,7 +2029,7 @@
             <li><em>看地图</em>：按住地图拖动平移，滚轮缩放（以鼠标所在处为锚）；键盘 <span class="kbd">+</span> / <span class="kbd">−</span> 缩放、<span class="kbd">0</span> 看全图；右下 <span class="kbd">＋</span> <span class="kbd">－</span> <span class="kbd">全</span> 按钮亦可；缩略图显示全图、迷雾与当前视野框，点击或拖动即跳转视角。</li>
             <li><em>四层视图</em>：左上「地貌 / 水险 / 文录 / 圩迹」。「水险」层色带<em>拉伸至 0–50%</em>（0 / 10% / 20% / 30% / 40% / 50%+ 刻度），五成以上一律深红；图例并实时显示当前蓄洪损失与洪水放大倍数。</li>
             <li><em>图例可折叠</em>：地图右上「图例 ▾」点一下便收成小小的「图例 ▸」，把地图让出来；收展状态自动记住。</li>
-            <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」可切 <em>字号（标准 / 大号）</em> 与 <em>音效（关 / 开）</em>；底栏「史录」查看全卷编年。</li>
+            <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；年份下的「<em>年表</em>」小标可点开长卷年表；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」有 <em>长卷年表 / 开卷指引 / 字号（标准·大号）/ 音效（关·开）</em>；底栏「史录」查看全卷编年。</li>
             <li><em>按键</em>：<span class="kbd">1</span>–<span class="kbd">4</span> 切 地貌 / 水险 / 文录 / 圩迹；<span class="kbd">H</span> 或 <span class="kbd">?</span> 开玩法；<span class="kbd">Enter</span> 演进 / 弹窗默认钮（余力确认框默认「再想想」）；<span class="kbd">Esc</span> 关闭帮助、确认、编年、城邑、存档；<span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销上一步；<span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> 缩放与全图。窄屏（手机）时侧栏改为底部抽屉，点把手可收起 / 展开。</li>
           </ul>
         </section>
@@ -2040,6 +2041,7 @@
             <li><em>史事</em>：每逢关键年代，会有史事请你在两条道路间抉择。弹窗会先把镜头带到<em>现场</em>——相关子区的辖域、田亩、邑数与岁入列在「现场」栏里；若某一选择会淹没地块（如「舍南保北」），将受波及的地片会以<em>虚线橙圈</em>标出。</li>
             <li><em>预计余粮</em>：顶栏「余粮」显示本幕<em>预计</em>余粮率（数字前标「预」），由当前辖域田亩的期望岁入算出；结算后以实收为准。低于 97% 时底栏预警「恐闹饥荒」。</li>
             <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；底栏「史录」查编年；顶栏「城邑」列出诸邑。</li>
+            <li><em>天时与年表</em>：总览顶部的「天时预告」写明本幕洪 / 旱压力（轻 · 中 · 重），并预告演进后的下一幕天时与将逢的史事；「仍要演进」确认框里也附同一句。点年份下的「<em>年表</em>」小标或「更多 ▾ → 长卷年表」，可看三十幕的六时代、每幕天时、◆ 史事与已往结算（余粮率 · 人口），「今」金框即当前幕。</li>
             <li><em>开卷指引</em>　每启新卷，落笔之后会先弹出「开卷指引」：一屏写明<em>目标</em>（三维计分、等第、六种品题）与<em>四步操作</em>（点地片 / 花治理力 / 看余粮 / 演进），并点出本卷立邑之地。按 <span class="kbd">Enter</span> 或「开始经营」即可开打，关闭后「起步三事」与「演进」各闪两下金边。勾选「以后开卷不再自动弹出」可免去，随时在「更多 ▾ → 开卷指引」重看。</li>
             <li><em>起步清单</em>：头三幕侧栏上方有一张「起步三事」小清单——垦一块田、做一次调查、演进到下一幕；做完一项勾一项，三项皆成即自动消失，也可点「收起」。</li>
           </ul>
@@ -2185,6 +2187,80 @@
     }));
   }
 
+  // ------------------------------------------------------------ 长卷年表（三十幕：天时 / 史事 / 已往）与下一幕预告
+  // 气候压力三档：洪 / 旱  轻 · 中 · 重
+  function climateTags(t) {
+    const c = S.climate(Math.max(0, Math.min(S.TURNS.length - 1, t)));
+    const lv = (v, a, b) => v < a ? '轻' : v < b ? '中' : '重';
+    return { flood: lv(c.floodPress, 0.74, 0.88), drought: lv(c.droughtPress, 0.28, 0.44), floodV: c.floodPress, droughtV: c.droughtPress };
+  }
+  // 总览顶部与「仍有余力」确认框共用：本幕天时 + 演进之后的天时与史事预告
+  function nextTurnPreview(short) {
+    if (!G || G.ended) return '';
+    const t = G.turn, n = S.TURNS.length;
+    const cur = climateTags(t);
+    const era = S.ERAS[S.eraOf(S.TURN_STARTS[t])];
+    let next;
+    if (t + 1 >= n) next = '若演进 → <b>终卷结算</b>：生民 · 永续 · 文录三维定评。';
+    else {
+      const nx = climateTags(t + 1), nev = S.eventForTurn(t + 1);
+      const nxEra = S.ERAS[S.eraOf(S.TURN_STARTS[t + 1])];
+      next = `若演进 → 第 <b>${t + 2}</b> 幕（${S.bigYear(t + 1)} · ${nxEra.name}）：天时 洪<b>${nx.flood}</b> · 旱<b>${nx.drought}</b>${nev ? `；将逢史事「<em>${nev.title}</em>」` : ''}`;
+    }
+    if (short) return `<span class="tp-inline">本幕天时 洪<b>${cur.flood}</b> · 旱<b>${cur.drought}</b>；${next}</span>`;
+    return `<div class="turn-preview">
+      <div class="tp-head"><b>天 时 预 告</b><span>第 ${t + 1}/${n} 幕 · ${era.name}</span></div>
+      <div class="tp-row"><span class="tp-tag">本幕</span><span class="tp-txt">洪压 <b class="cl-${cur.flood}">${cur.flood}</b> <i>${cur.floodV.toFixed(2)}</i> · 旱压 <b class="cl-${cur.drought}">${cur.drought}</b> <i>${cur.droughtV.toFixed(2)}</i></span></div>
+      <div class="tp-row"><span class="tp-tag next">演进</span><span class="tp-txt">${next}</span></div>
+    </div>`;
+  }
+  function showRoadmap() {
+    if (!G) return;
+    const T = S.TURNS.length;
+    const hist = {};
+    (G.history || []).forEach(h => { hist[h.t] = h; });
+    const cur = G.ended ? -1 : G.turn;
+    const eraTurns = {};
+    for (let t = 0; t < T; t++) { const e = S.eraOf(S.TURN_STARTS[t]); (eraTurns[e] = eraTurns[e] || []).push(t); }
+    const cell = t => {
+      const ev = S.eventForTurn(t);
+      const cl = climateTags(t);
+      const h = hist[t];
+      const st = t === cur ? ' now' : (t < G.turn || G.ended) ? ' past' : '';
+      let yr = S.bigYear(t).replace('公元前 ', '前').replace('公元 ', '');
+      const res = t === cur ? `预 ${Math.round(S.projectedFood(G).ratio * 100)}%` : (h ? `${Math.round((h.ratio || 0) * 100)}% · ${Math.round(h.pop || 0)}万` : '—');
+      const tipLines = [`第 ${t + 1} 幕 · ${S.bigYear(t)} · ${S.ERAS[S.eraOf(S.TURN_STARTS[t])].name}`,
+        `天时：洪${cl.flood}（${cl.floodV.toFixed(2)}）· 旱${cl.drought}（${cl.droughtV.toFixed(2)}）`];
+      if (ev) tipLines.push(`史事：${ev.title}——${ev.kicker}`);
+      if (h) tipLines.push(`结算：余粮率 ${Math.round(h.ratio * 100)}% · 人口 ${h.pop.toFixed(1)} 万`);
+      return `<div class="rm-cell${st}${ev ? ' has-ev' : ''}" title="${tipLines.join('\n')}">
+        <div class="rc-top"><span class="rc-n">${t + 1}</span>${ev ? '<i class="rc-ev">◆</i>' : ''}${t === cur ? '<em class="rc-now">今</em>' : ''}</div>
+        <div class="rc-yr">${yr}</div>
+        <div class="rc-cli"><span class="${cl.flood === '重' ? 'cl-hi' : ''}">洪${cl.flood}</span><span class="${cl.drought === '重' ? 'cl-hi' : ''}">旱${cl.drought}</span></div>
+        <div class="rc-res">${res}</div>
+      </div>`;
+    };
+    const blocks = Object.keys(eraTurns).map(k => {
+      const e = +k, arr = eraTurns[k], era = S.ERAS[e];
+      const first = S.TURNS[arr[0]], last = S.TURNS[arr[arr.length - 1]];
+      const evs = arr.map(t => S.eventForTurn(t)).filter(Boolean).map(ev => `「${ev.title}」`).join('');
+      return `<div class="rm-era">
+        <div class="rm-era-head"><b>${era.name}</b><span>第 ${arr[0] + 1}–${arr[arr.length - 1] + 1} 幕 · 距今 ${first.startBP.toLocaleString('en-US')}–${last.endBP.toLocaleString('en-US')} 年</span><em>${era.full}${evs ? ' · 史事 ' + evs : ''}</em></div>
+        <div class="rm-cells" style="grid-template-columns:repeat(${Math.min(8, Math.max(arr.length, 3))},1fr)">${arr.map(cell).join('')}</div>
+      </div>`;
+    }).join('');
+    openModal(`
+      <div class="modal roadmap">
+        <div class="m-kicker">长 卷 年 表 · 三 十 幕 · 六 时 代</div>
+        <h2 class="m-title">天时、史事与已往</h2>
+        <div class="chron-sub">每格一幕：上为幕次与年代，中为天时（洪 / 旱的常年压力：轻 · 中 · 重），下为已往的结算（余粮率 · 人口）或当前幕的预计余粮。◆ 为史事之幕，金框「今」为当前幕。悬停可看明细。</div>
+        <div class="rm-scroll">${blocks}</div>
+        <div class="rm-foot"><span><i class="rc-ev">◆</i> 史事之幕</span><span><b class="rc-now">今</b> 当前幕</span><span>天时据本卷气候序列，逐年固定；丰歉、灾伤与决口仍由随机掷定。</span></div>
+        <div class="m-actions"><button class="btn-ghost2" id="roadmapClose">关闭</button></div>
+      </div>`);
+    $('#roadmapClose').addEventListener('click', closeModal);
+  }
+
   // ------------------------------------------------------------ 开卷指引（新局开始时的醒目弹窗：目标 + 简要操作）
   // 关闭指引后，起步清单与「演进 · 下一幕」各闪两下金边，把视线引到下一步
   function pulseGuides() {
@@ -2227,7 +2303,7 @@
           <div class="is-item"><i>3</i><div><b>看余粮</b>　顶栏「余粮」带「预」字＝本幕<b>预计</b>余粮率，随行动即时变；低于 97% 底栏会报警。悬停顶栏四项与「游戏目标？」可读明细。</div></div>
           <div class="is-item"><i>4</i><div><b>演进</b>　点底栏「演进 · 下一幕」或按 <b>Enter</b> 结算岁入与天时；余力未用会先问一句，误点可「回退此幕」。</div></div>
         </div>
-        <div class="intro-here"><b>此刻</b>　先民已在 <b>${where}</b> 立邑：金线以内 <b>${ringN} 格</b>可开垦；视野边缘的荒地可「立邑」（3 力）拓土。侧栏上方的「<b>起步三事</b>」会带你走完头三幕。</div>
+        <div class="intro-here"><b>此刻</b>　先民已在 <b>${where}</b> 立邑：金线以内 <b>${ringN} 格</b>可开垦；视野边缘的荒地可「立邑」（3 力）拓土。侧栏上方的「<b>起步三事</b>」会带你走完头三幕；年份下的「<b>年表</b>」可查三十幕的天时、史事与已往。</div>
         <div class="intro-foot">
           <label class="intro-never"><input type="checkbox" id="introNever"${introOff ? ' checked' : ''}><span class="nv-long">以后开卷不再自动弹出（可在「更多 ▾ → 开卷指引」重看）</span><span class="nv-short">以后开卷不再自动弹出</span></label>
           <div class="m-actions">
@@ -2296,6 +2372,7 @@
         <h2 class="m-title">这就演进到下一幕？</h2>
         <p class="m-body">本幕还有 <b>${G.gp}</b> 点治理力未用——${G.gp <= 1 ? '若本区尚有未查之邑，余 1 力正好做一次考古调查；' : '垦田、凿塘、筑堤、围圩、升格、立邑或调查，皆须耗力；'}未用之数不累积到下一幕。</p>
         <p class="m-body">本幕预计余粮率 <b class="${rCls}">${rPct}%</b>（辖域岁入 ${pf.supply.toFixed(1)} ÷ 口粮之需 ${pf.need.toFixed(1)}）。</p>
+        <p class="m-next">${nextTurnPreview(true)}</p>
         <div class="m-actions"><button class="btn-ghost2" id="endCancel">再想想</button><button class="btn-main" id="endConfirmGo">仍要演进 →</button></div>
       </div>`);
     $('#endCancel').addEventListener('click', closeModal);
@@ -2471,6 +2548,8 @@
     const menu = $('#hudMenu');
     $('#btnMore').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; });
     document.addEventListener('click', e => { if (menu && !menu.hidden && !e.target.closest('#hudMenu') && !e.target.closest('#btnMore')) menu.hidden = true; });
+    $('#hudEra').addEventListener('click', () => { if (G && !modalOpen) showRoadmap(); });
+    $('#hmRoadmap').addEventListener('click', () => { menu.hidden = true; if (G) showRoadmap(); });
     $('#hmIntro').addEventListener('click', () => { menu.hidden = true; if (G) showIntro(); });
     $('#hmFont').addEventListener('click', () => {
       fontLarge = !fontLarge;
@@ -2530,7 +2609,7 @@
       if (e.key === 'Escape') {
         if (menu && !menu.hidden) { menu.hidden = true; return; }
         if (modalOpen) {
-          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro')) { e.preventDefault(); closeModal(); return; }
+          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro, .modal.roadmap')) { e.preventDefault(); closeModal(); return; }
         }
       }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
@@ -2540,7 +2619,7 @@
       if (e.key === 'Enter' && document.activeElement === document.body) {
         if (modalOpen) {
           const cf = document.querySelector('.modal.confirm');
-          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose, #introGo');
+          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose, #introGo, #roadmapClose');
           if (b) { e.preventDefault(); b.click(); }
         } else if (G && !G.ended) { e.preventDefault(); endTurn(); }
       }
