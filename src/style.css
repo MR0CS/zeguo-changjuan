@@ -1121,3 +1121,42 @@ body.font-lg .modal.echo .m-body{font-size:15.5px;}
 .rec-row.best{border-color:rgba(240,197,109,.6);background:rgba(217,164,65,.07);}
 .rec-best{font-style:normal;font-family:var(--sans);font-size:10px;letter-spacing:.06em;color:#1a1306;background:var(--gold);border-radius:2px;padding:1px 5px;margin-left:6px;vertical-align:2px;font-weight:500;}
 .rt-bar.best{outline:1px solid rgba(240,199,109,.75);outline-offset:1px;}
+
+/* ---------------- 1.0 正式版：版本徽标 / 复制战绩 / 历代长卷每卷抉择 ---------------- */
+.end-actions{flex-wrap:wrap;}
+/* 封面版本徽标 */
+.start-ver{
+  display:inline-flex;align-items:center;gap:7px;margin-top:11px;padding:2px 12px 2px 9px;
+  border:1px solid rgba(217,164,65,.5);border-radius:13px;background:rgba(217,164,65,.07);
+  font-size:10.5px;letter-spacing:.2em;color:#d9c48f;line-height:1.7;
+}
+.start-ver b{font-family:var(--serif);font-size:12.5px;letter-spacing:.06em;color:var(--gold2);font-weight:600;}
+.start-ver span{padding-left:7px;border-left:1px solid rgba(217,164,65,.35);}
+.start-legacy{color:#c9a878;font-size:11px;letter-spacing:.01em;}
+
+/* 历代长卷：每卷「抉择」钮与某卷抉择回响 */
+.rec-choice{
+  flex:0 0 auto;background:#12231d;border:1px solid var(--line2);color:var(--muted);
+  font-size:11px;padding:4px 10px;border-radius:2px;cursor:pointer;font-family:var(--sans);
+  letter-spacing:.06em;transition:all .13s;line-height:1.5;
+}
+.rec-choice:hover,.rec-choice:focus-visible{border-color:var(--gold);color:var(--gold2);outline:none;}
+.modal.echo.rec-echo{width:min(600px,94vw);}
+.rec-echo .echo-list{max-height:58vh;overflow-y:auto;padding-right:4px;margin:8px 0 10px;border-top:1px dashed var(--line);}
+.ei-row{display:grid;grid-template-columns:118px 1fr;gap:1px 10px;padding:7px 2px 7px;border-bottom:1px dashed rgba(46,70,59,.45);align-items:baseline;}
+.ei-row:last-child{border-bottom:none;}
+.ei-row b{font-family:var(--serif);font-size:13px;color:var(--gold2);letter-spacing:.03em;font-weight:600;}
+.ei-row span{font-size:12.5px;color:#e6dfcc;line-height:1.6;}
+.ei-row em{grid-column:2;font-style:normal;font-size:11px;color:var(--muted);line-height:1.6;}
+body.font-lg .ei-row b{font-size:14.5px;}
+body.font-lg .ei-row span{font-size:14px;}
+body.font-lg .ei-row em{font-size:12.5px;}
+@media (max-width: 820px){
+  .start-ver{margin-top:8px;font-size:10px;}
+  .rec-choice{padding:4px 8px;font-size:10.5px;}
+  .ei-row{grid-template-columns:1fr;gap:0;}
+  .ei-row em{grid-column:1;}
+  .rec-echo .echo-list{max-height:54vh;max-height:54dvh;}
+}
+
+.btn-ghost2.copied{border-color:rgba(143,190,114,.75);color:#a9d68d;}

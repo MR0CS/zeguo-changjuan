@@ -9,6 +9,8 @@
   const TAU = Math.PI * 2;
   const RAD = Math.PI / 180;
 
+  const APP_VERSION = '1.0.0';
+  const SHARE_URL = 'https://zeguo-changjuan.app.workbuddy.host/?sharecode=PGWXUGOPF3';
   const cvs = $('#map');
   const ctx = cvs.getContext('2d');
   const wrap = $('#mapWrap');
@@ -2136,6 +2138,41 @@
     c.fillText('第 ' + (hist[n - 1].t + 1) + ' 幕', W - padR - 18, padT + ih + 6);
   }
 
+  // 战绩文案与一键复制（Clipboard API 不可用时退回 textarea + execCommand）
+  function shareText(f, rankN, gotMedals, medalTotal, wetlands) {
+    const parts = [
+      '《泽国长卷》v' + APP_VERSION,
+      rankN ? '第 ' + rankN + ' 卷' : null,
+      f.grade + '等 ' + f.overall + ' 分「' + f.title + '」',
+      G.origin.name,
+      '人口 ' + f.pop.toFixed(0) + ' 万',
+      '存留湿地 ' + wetlands + ' 格',
+      '五区调查 ' + S.surveySum(G) + ' 级',
+      medalTotal ? '勋记 ' + gotMedals + '/' + medalTotal : null
+    ].filter(Boolean);
+    return parts.join(' · ') + '\n来试一局：' + SHARE_URL;
+  }
+  function legacyCopy(text, done) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta); ta.select();
+      const ok = !!(document.execCommand && document.execCommand('copy'));
+      document.body.removeChild(ta);
+      if (ok) done(); else toast('复制未成——请手动抄录', true);
+    } catch (e) { toast('复制未成——请手动抄录', true); }
+  }
+  function copyText(text, done) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, () => legacyCopy(text, done));
+        return;
+      }
+    } catch (e) { /* 退回旧法 */ }
+    legacyCopy(text, done);
+  }
+
   function showEnding(f) {
     lastFinal = f;
     G.ended = true;
@@ -2157,7 +2194,7 @@
     const gotIds = medals.filter(x => x.got).map(x => x.id);
     // 历代长卷：合卷即记一笔（同一结果只记一次；回退最后一幕会撤去此笔）
     const recsBefore = loadRecords();
-    const evList = ((G.metrics && G.metrics.events) || []).map(e => ({ t: e.t, id: e.id, title: e.title, label: e.label }));
+    const evList = ((G.metrics && G.metrics.events) || []).map(e => ({ t: e.t, id: e.id, title: e.title, label: e.label, effect: e.effect || '', msg: e.msg || '' }));
     const sig = [G.seed, G.originId, f.overall, f.title, Math.round(f.pop), gotMedals, evList.map(e => e.label).join(',')].join('|');
     const lastRec = recsBefore[recsBefore.length - 1];
     let recs = recsBefore;
@@ -2218,6 +2255,7 @@
           ${lastTurnSnap ? '<button class="btn-ghost2" id="btnEndUndo" title="回到最后一幕结算之前，再看看">↶ 回退最后一幕</button>' : ''}
           <button class="btn-ghost2" id="btnEndRecords" title="看历代合卷记录、综合分走势与史事抉择录">历代长卷</button>
           <button class="btn-ghost2" id="btnExport">导出《流域志》</button>
+          <button class="btn-ghost2" id="btnCopy" title="复制本卷战绩，分享与人">复制战绩</button>
           <button class="btn-main" id="btnAgain">再启一卷</button>
         </div>
       </div>`);
@@ -2225,6 +2263,16 @@
     $('#btnAgain').addEventListener('click', () => { closeModal(); showStart(); });
     $('#btnExport').addEventListener('click', exportChronicle);
     $('#btnEndRecords').addEventListener('click', () => showRecords(() => showEnding(f)));
+    $('#btnCopy').addEventListener('click', () => {
+      const btn = $('#btnCopy');
+      copyText(shareText(f, rankN, gotMedals, medals.length, wetlands), () => {
+        toast('战绩已复制，可粘去与朋友共赏');
+        if (btn) {
+          btn.textContent = '已复制 ✓'; btn.classList.add('copied');
+          clearTimeout(btn._t); btn._t = setTimeout(() => { btn.textContent = '复制战绩'; btn.classList.remove('copied'); }, 1800);
+        }
+      });
+    });
     const eu = $('#btnEndUndo');
     if (eu) eu.addEventListener('click', doTurnUndo);
   }
@@ -2318,7 +2366,7 @@
             <li><em>图例可折叠</em>：地图右上「图例 ▾」点一下便收成小小的「图例 ▸」，把地图让出来；收展状态自动记住。</li>
             <li><em>本卷之政</em>：未选地片时，总览侧栏的「本卷之政」列出起源之利、历次史事抉择、江湖形势（如「舍南保北」后江汉 ×0.55 · 洞庭 ×1.55）与仍在生效的短期庇佑（余 N 幕）；只列已发生之事，不剧透未逢的史事。点任一条史事抉择可回看「**抉择回响**」——当幕年代、当时所择、效果与结果句。</li>
             <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；年份下的「<em>年表</em>」小标可点开长卷年表；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」有 <em>长卷年表 / 开卷指引 / 字号（标准·大号）/ 音效（关·开）/ 江流微动（开·关）</em>；底栏「史录」查看全卷编年（可按 史事 / 灾伤 / 吉事 / 时代 / 纪事 筛选，标签上带条数）。</li>
-            <li><em>按键</em>：<span class="kbd">1</span>–<span class="kbd">4</span> 切 地貌 / 水险 / 文录 / 圩迹；<span class="kbd">H</span> 或 <span class="kbd">?</span> 开玩法；<span class="kbd">Enter</span> 演进 / 弹窗默认钮（余力确认框默认「再想想」）；<span class="kbd">Esc</span> 关闭帮助、确认、编年、城邑、存档；<span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销上一步；<span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> 缩放与全图。窄屏（手机）时侧栏改为底部抽屉，点把手可收起 / 展开。</li>
+            <li><em>按键</em>：<span class="kbd">1</span>–<span class="kbd">4</span> 切 地貌 / 水险 / 文录 / 圩迹；<span class="kbd">H</span> 或 <span class="kbd">?</span> 开玩法；<span class="kbd">Enter</span> 演进 / 弹窗默认钮（余力确认框默认「再想想」）；<span class="kbd">Esc</span> 关闭帮助、确认、编年、城邑、存档；<span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销上一步；<span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> 缩放与全图；<span class="kbd">C</span> 编年、<span class="kbd">T</span> 城邑、<span class="kbd">S</span> 存档。窄屏（手机）时侧栏改为底部抽屉，点把手可收起 / 展开。</li>
           </ul>
         </section>
         <section class="help-sec" id="hsec-turn">
@@ -2330,8 +2378,8 @@
             <li><em>预计余粮</em>：顶栏「余粮」显示本幕<em>预计</em>余粮率（数字前标「预」），由当前辖域田亩的期望岁入算出；结算后以实收为准。低于 97% 时底栏预警「恐闹饥荒」。</li>
             <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；底栏「史录」查编年；顶栏「城邑」列出诸邑。</li>
             <li><em>天时与年表</em>：总览顶部的「天时预告」写明本幕洪 / 旱压力（轻 · 中 · 重），并预告演进后的下一幕天时与将逢的史事；「仍要演进」确认框里也附同一句。点年份下的「<em>年表</em>」小标或「更多 ▾ → 长卷年表」，可看三十幕的六时代、每幕天时、◆ 史事与已往结算（余粮率 · 人口），「今」金框即当前幕。</li>
-            <li><em>天时小记</em>：除七幕史事之外，寻常之幕约有一半会逢一件小小的天时人事——如「时雨知节」「江鱼大上」「秋雨连绵」「寒露早至」「江汛早至」「春旱少雨」。它们只动<em>本幕</em>的岁入或灾情轻重（多不过一成上下），结算卡与编年「纪事」里可见；正负相抵，不偏长局。</li>
-            <li><em>历代长卷</em>　每合一卷，终卷末尾便记下一笔（品题、等第、综合、人口与所得勋记，存于本机，至多 30 卷）：「历代长卷」条列出近六卷并标出本卷，下方写「较上一卷 ±N 分」与历史最佳。封面可点「历代长卷 · 已合卷 N 卷」看全部记录；勋章未得者会写「往卷已得」或还差几步。回退最后一幕后重打，那一笔会随之撤去、重记。
+            <li><em>天时小记</em>：除九幕史事之外，寻常之幕约有一半会逢一件小小的天时人事——如「时雨知节」「江鱼大上」「秋雨连绵」「寒露早至」「江汛早至」「春旱少雨」。它们只动<em>本幕</em>的岁入或灾情轻重（多不过一成上下），结算卡与编年「纪事」里可见；正负相抵，不偏长局。</li>
+            <li><em>历代长卷</em>　每合一卷，终卷末尾便记下一笔（品题、等第、综合、人口与所得勋记，存于本机，至多 30 卷）：「历代长卷」条列出近六卷并标出本卷，下方写「较上一卷 ±N 分」与历史最佳。封面可点「历代长卷 · 已合卷 N 卷」看全部记录；勋章未得者会写「往卷已得」或还差几步。回退最后一幕后重打，那一笔会随之撤去、重记。历代长卷里每卷旁有「抉择」钮，点开可回看该卷逐次史事所作的选择、效果与结果句。</li>
             <li><em>开卷指引</em>　每启新卷，落笔之后会先弹出「开卷指引」：一屏写明<em>目标</em>（三维计分、等第、六种品题）与<em>四步操作</em>（点地片 / 花治理力 / 看余粮 / 演进），并点出本卷立邑之地。按 <span class="kbd">Enter</span> 或「开始经营」即可开打，关闭后「起步三事」与「演进」各闪两下金边。勾选「以后开卷不再自动弹出」可免去，随时在「更多 ▾ → 开卷指引」重看。</li>
             <li><em>起步清单</em>：头三幕侧栏上方有一张「起步三事」小清单——垦一块田、做一次调查、演进到下一幕；做完一项勾一项，三项皆成即自动消失，也可点「收起」。</li>
           </ul>
@@ -2360,6 +2408,7 @@
             <li><em>生民</em>（人口，占四成；850 万满分）、<em>永续</em>（占三成：平均余粮 45% + 安危 30%〔灾伤、决口、蓄洪损失〕 + 存留湿地 25%）、<em>文录</em>（五区调查，占三成；10 级满分）。</li>
             <li>只求人口而不顾水与记载，或许能得「圩田帝国」或「富庶水乡·史笔未书」；人少而水安、泽存，则为「泽畔小邦」；城邑屡毁、人丁凋零，则成「淤沙故道」或「水乡岁晚」。</li>
             <li><em>过程回顾与图鉴</em>：终卷附三十幕的<em>人口 / 余粮率 / 存留湿地</em>曲线与至多六条关键事件；下方「品题图鉴」点亮已得品题（六种，记于本机），未得者列出条件留待再启一卷。</li>
+            <li><em>复制战绩</em>：终卷按钮栏可「复制战绩」——一行写明卷次、等第、品题、人口、湿地、文录、勋记与试玩链接，方便贴给朋友或留作记录。</li>
           </ul>
         </section>
       </div>
@@ -2736,6 +2785,26 @@
   // 历代长卷：全部合卷记录（最新在上）；可从终卷打开，关窗后回调重开终卷
   let recordsBack = null;
   function closeRecords() { const cb = recordsBack; recordsBack = null; closeModal(); if (cb) cb(); }
+  let recEchoBack = null;
+  // 某卷的抉择回响：回看该卷逐次史事的选择、效果与结果句
+  function showRecEcho(r, rank) {
+    const list = r.choices || [];
+    const items = list.map(c => {
+      const tt = String(c.title || '').replace(/？$/, '');
+      const eb = c.msg || c.effect || '';
+      return '<div class="ei-row"><b>' + tt + '</b><span>' + (c.label === tt ? '已行此策' : (c.label || '')) + '</span>' + (eb ? '<em>' + eb + '</em>' : '') + '</div>';
+    }).join('');
+    recEchoBack = () => { const cb = recordsBack; recEchoBack = null; showRecords(cb || undefined); };
+    openModal(
+      '<div class="modal echo rec-echo">' +
+        '<div class="m-kicker">抉 择 回 响 · 第 ' + rank + ' 卷</div>' +
+        '<h2 class="m-title">' + (r.title || '').split(' · ')[0] + '</h2>' +
+        '<div class="echo-year">' + (r.originName || '') + ' · ' + r.grade + ' ' + r.overall + ' 分 · 人口 ' + Number(r.pop || 0).toFixed(0) + ' 万 · 合卷 ' + dateTag(r.d) + '</div>' +
+        '<div class="echo-list">' + (items || '<div class="note">此卷未留下抉择之记。</div>') + '</div>' +
+        '<div class="m-actions"><button class="btn-ghost2" id="echoClose">关闭</button></div>' +
+      '</div>', 'over-start');
+    $('#echoClose').addEventListener('click', () => { if (recEchoBack) recEchoBack(); else closeModal(); });
+  }
   function showRecords(onBack) {
     recordsBack = typeof onBack === 'function' ? onBack : null;
     const recs = loadRecords().slice().reverse();
@@ -2749,6 +2818,7 @@
         <span class="rec-seal g-${r.grade}">${r.grade}</span>
         <span class="rec-main"><b>${r.title}${isBest(r) ? ' <i class="rec-best">◆ 最佳</i>' : ''}</b><em>${r.originName || ''} · 综合 ${r.overall} 分 · 人口 ${Number(r.pop || 0).toFixed(0)} 万 · 勋记 ${r.medals || 0} / 8</em></span>
         <span class="rec-date">第 ${recs.length - i} 卷<br>${dateTag(r.d)}</span>
+        <button type="button" class="rec-choice" data-recho="${i}" title="回看此卷在史事中的抉择与回响">抉择</button>
       </div>`;
     }).join('');
     // 历卷综合分小柱（旧 → 新，满分 100）
@@ -2774,11 +2844,12 @@
         <h2 class="m-title">已合卷 ${recs.length} 卷</h2>
         <div class="rec-sub">最佳：${best ? `${best.grade} ${best.overall} 分「${best.title}」` : '—'} · 品题已集 ${Math.min(galleryN, ENDING_LIST.length)} / ${ENDING_LIST.length} · 勋记已集 ${union.size} / 8</div>
         ${trendHtml}
-        <div class="rec-list">${rows || '<div class="note">尚无合卷记录。走完三十幕、看完终卷，此处便会记下一笔。</div>'}</div>
+        <div class="rec-list" id="recList">${rows || '<div class="note">尚无合卷记录。走完三十幕、看完终卷，此处便会记下一笔。</div>'}</div>
         ${choiceHtml}
         <div class="m-actions"><button class="btn-ghost2" id="recordsClose">关闭</button></div>
       </div>`, 'over-start');
     $('#recordsClose').addEventListener('click', closeRecords);
+    document.querySelectorAll('#recList [data-recho]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.recho; showRecEcho(recs[i], recs.length - i); }));
   }
 
   function showStart() {
@@ -2787,6 +2858,9 @@
     cam = null; mini = null; drag = null; pinch = null; pointers.clear();
     hideHudTip();
     const sv = loadSave();
+    let legacySave = false;
+    try { legacySave = !sv && (!!localStorage.getItem('zeguo.changjuan.save.v1') || !!localStorage.getItem('zeguo.changjuan.save.v2')); } catch (e) { /* 忽略 */ }
+    const legacyNote = legacySave ? '<br><span class="start-legacy">注：本机另有旧世界地图（117 / 204 格）留下的存档，与现行 432 格长卷不兼容，故未列出。</span>' : '';
     const slotBtns = loadSlots().map((s, i) => s ? `<button type="button" class="btn-slot" data-startslot="${i}">读档 · 槽 ${i + 1} · ${s.origin || ''} · 第 ${Math.min(S.TURNS.length, (s.turn || 0) + 1)} 幕 · 人口 ${Number(s.pop || 0).toFixed(0)} 万</button>` : '').join('');
     const sRecs = loadRecords();
     const sBest = sRecs.reduce((a, r) => (!a || r.overall > a.overall) ? r : a, null);
@@ -2807,6 +2881,7 @@
         <div class="start-kicker">长 江 中 下 游 · 距 今 一 万 年 — 公 元 1500 年</div>
         <h1 class="start-title">泽国长卷</h1>
         <div class="start-sub">水 与 人 的 万 年 相 互 塑 造</div>
+        <div class="start-ver" title="正式版 v1.0 · 三十幕 · 九幕史事 · 432 格长卷"><b>v${APP_VERSION}</b><span>正式版</span></div>
         <p class="start-lead">江水自西陵峡奔出，漫过荆江的曲流，汇洞庭、注鄱阳，在太湖与三角洲归海。一万年间，你的先民在洪水的间隙里种下第一株稻，又在湖滨筑起第一道堤。此后每一锹土，都会改变来年水往哪里去——水改了道，人又得重新学着与水相处。你将以「流域治理者」之眼，在三千年里安排垦殖、陂塘、圩田与聚落，看每一次抉择如何在后世回响。落笔之后，先民将在五区之中<strong style="color:var(--gold2);font-weight:500">随机择一处水滨立邑</strong>——四野皆在云雾之中，唯有聚落及其视野所及，方能探明、开垦。</p>
         <div class="origins">${cards}</div>
         <div class="start-foot">
@@ -2815,7 +2890,7 @@
         </div>
         ${sv ? `<div class="continue-row"><button class="btn-continue" id="btnContinue">继续上卷 · 第 ${Math.min(sv.st.turn + 1, S.TURNS.length)} 幕 · 人口 ${sv.st.pop.toFixed(0)} 万（${sv.st.origin.name}）</button></div>` : ''}
         <div class="start-slots"><div class="slot-row">${slotBtns}<button type="button" class="btn-slot" id="btnImportStart" title="从导出的存档文件续玩">导入存档文件…</button>${recsBtn}</div>${recsLine}</div>
-        <div class="start-note">核心机制：水文约束（洪 · 涝 · 旱） × 人类改造（田 · 堤 · 塘 · 圩） × 跨期反馈（蓄洪减少、堤防失修、聚落兴废）<br>每卷出生点随机 · 聚落辖域之内方可开垦 · 唯有聚落视野能揭开迷雾<br>18×24 共 432 格 · 长江与十条支流占格 · 两岸河滩沃土而多洪<br>拖动平移 · 滚轮缩放 · 右下缩略图看全图</div>
+        <div class="start-note">核心机制：水文约束（洪 · 涝 · 旱） × 人类改造（田 · 堤 · 塘 · 圩） × 跨期反馈（蓄洪减少、堤防失修、聚落兴废）<br>每卷出生点随机 · 聚落辖域之内方可开垦 · 唯有聚落视野能揭开迷雾<br>18×24 共 432 格 · 长江与十条支流占格 · 两岸河滩沃土而多洪<br>拖动平移 · 滚轮缩放 · 右下缩略图看全图${legacyNote}</div>
       </div>`;
     $('#start').classList.remove('hide');
     document.querySelectorAll('.origin').forEach(el => {
@@ -2983,6 +3058,7 @@
       if (e.key === 'Escape') {
         if (menu && !menu.hidden) { menu.hidden = true; return; }
         if (modalOpen) {
+          if (document.querySelector('.modal.rec-echo') && recEchoBack) { e.preventDefault(); recEchoBack(); return; }
           if (document.querySelector('.modal.records')) { e.preventDefault(); closeRecords(); return; }
           if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro, .modal.roadmap, .modal.echo')) { e.preventDefault(); closeModal(); return; }
         }
@@ -3001,6 +3077,9 @@
       if (!modalOpen && G && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') { e.preventDefault(); setLayer(LAYERS[+e.key - 1].id); }
         else if (e.key === 'h' || e.key === 'H' || e.key === '?') { if ($('#start').classList.contains('hide')) { e.preventDefault(); showHelp(); } }
+        else if (e.key === 'c' || e.key === 'C') { e.preventDefault(); showChronicle(); }
+        else if (e.key === 't' || e.key === 'T') { e.preventDefault(); showTowns(); }
+        else if (e.key === 's' || e.key === 'S') { if (G && !G.ended) { e.preventDefault(); showSaves(); } }
         else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomCenter(1.25); }
         else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomCenter(1 / 1.25); }
         else if (e.key === '0') { e.preventDefault(); fitAll(); }
@@ -3051,6 +3130,7 @@
   bind();
   showStart();
   window.__ZEGUO__ = {
+    version: APP_VERSION,
     get state() { return G; }, get layer() { return layer; }, get cam() { return cam; }, get geo() { return geo; },
     get floaters() { return floaters.length; }, get floaterTexts() { return floaters.map(f => f.text); }, get pulses() { return fx.filter(f => f.ring).length; },
     get sceneTiles() { return sceneMark ? [...sceneMark.tiles] : []; },

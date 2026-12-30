@@ -859,6 +859,15 @@
         { label: '饭稻羹鱼，舟楫为业', effect: '渔采与江河湖荡渔利永久 +15%', msg: '族人操舟入湖，渔捞之利日增。', apply(s) { s.mods.forageBonus *= 1.15; s.mods.waterBonus *= 1.15; } }
       ]
     },
+    9: {
+      id: 'evseain', turn: 9, kicker: '距今约 5,500 年 · 海侵极盛',
+      title: '海侵与稻乡',
+      body: '气候暖湿，海面升至万年以来最高。咸潮沿江上溯，太湖与三角洲的滨海低地渐成卤泽，滨湖的稻田也受咸水顶托。是筑塘御咸、守住滨湖的水田，还是迁往高埠、广辟旱地？',
+      options: [
+        { label: '筑塘御咸，蓄淡洗卤', effect: '水田旱损 −15%，陂塘抗旱之力 +10%（永久）', msg: '村社筑塘御咸，蓄淡洗卤，滨湖水田得以保全。', apply(s) { s.mods.paddyDrought *= 0.85; s.mods.pondMult *= 1.10; } },
+        { label: '迁垦高埠，广辟旱地', effect: '旱地旱损 −10%（永久）', msg: '族人迁上高埠，垦坡为旱地，避开卤泽。', apply(s) { s.mods.dryDrought *= 0.90; } }
+      ]
+    },
     11: {
       id: 'ev4200', turn: 11, kicker: '距今约 4,200 年 · 大旱之世',
       title: '旱魃与城邑的黄昏',
@@ -884,6 +893,15 @@
       options: [
         { label: '修陂塘，广灌溉', effect: '陂塘抗旱之力 +40%，且水田旱损永久 −25%', msg: '郡县督修陂塘，蓄水之利遍及田塍。', apply(s) { s.mods.pondMult *= 1.4; s.mods.paddyDrought *= 0.75; } },
         { label: '置屯田，设农官', effect: '治理力永久 +1 / 幕', msg: '农都尉巡行阡陌，垦田之政有条不紊。', apply(s) { s.mods.gpBonus += 1; } }
+      ]
+    },
+    22: {
+      id: 'evsouth', turn: 22, kicker: '公元 450 年 · 衣冠南渡',
+      title: '南渡之世',
+      body: '中原板荡，北人扶老携幼、如潮南来。大江两岸的丘陵与湖滨处处新垦，旱地桑麻渐成阡陌，水滨膏腴亦待开掘。是听侨流垦山、广种旱地，还是兴修陂堰、把新附之民安在稻田里？',
+      options: [
+        { label: '侨置郡县，听民垦山', effect: '旱地岁入 +12%（永久）', msg: '侨置郡县，听民垦山，丘陵旱地岁入渐丰。', apply(s) { s.mods.dryBonus *= 1.12; } },
+        { label: '兴修陂堰，安置稻田', effect: '水田岁入 +5%，陂塘抗旱之力 +15%（永久）', msg: '新附之民沿湖筑堰，辟为稻田，陂塘之利益广。', apply(s) { s.mods.riceBonus += 0.05; s.mods.pondMult *= 1.15; } }
       ]
     },
     24: {

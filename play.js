@@ -19,6 +19,8 @@ function run(opts) {
       else if (ev.id === 'evempire') pick = (profile === 'tall' || profile === 'wide' || profile === 'empire') ? 1 : 0;
       else if (ev.id === 'evpolder') pick = (profile === 'wide' || profile === 'empire') ? 1 : 0;
       else if (ev.id === 'evjing') pick = 0;
+      else if (ev.id === 'evseain') pick = (profile === 'wide' || profile === 'farmer') ? 1 : 0;
+      else if (ev.id === 'evsouth') pick = (profile === 'wide' || profile === 'empire') ? 0 : 1;
       Sim.applyEvent(g, ev.id, pick);
     }
     let guard = 0, spent = 0;
