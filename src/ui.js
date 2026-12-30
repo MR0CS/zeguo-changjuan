@@ -1532,7 +1532,7 @@
     const evs = ((G.metrics && G.metrics.events) || []);
     const rows = [];
     rows.push(`<div class="pb-row"><b>起源</b><span>${G.origin.name} · ${G.origin.bonus}</span></div>`);
-    evs.forEach(e => { const tt = e.title.replace(/？$/, ''); rows.push(`<div class="pb-row"><b>${tt}</b><span>${e.label === tt ? '已行此策' : e.label}</span></div>`); });
+    evs.forEach((e, i) => { const tt = e.title.replace(/？$/, ''); rows.push(`<button type="button" class="pb-row pb-ev" data-echo="${i}" title="点开看当时的选择与回响"><b>${tt}</b><span>${e.label === tt ? '已行此策' : e.label}</span><i class="pb-arr">›</i></button>`); });
     const fr = G.floodReg || [1, 1, 1, 1, 1];
     const mods = [];
     for (let r = 0; r < 5; r++) if (Math.abs(fr[r] - 1) > 0.005) mods.push(`${S.REGIONS[r].short} ×${fr[r].toFixed(2)}`);
@@ -1545,6 +1545,23 @@
     if (bl.length) rows.push(`<div class="pb-row pb-buff"><b>在效</b><span>${bl.join(' · ')}</span></div>`);
     if (!evs.length && !mods.length && !bl.length) rows.splice(1, 0, '<div class="pb-row pb-dim"><span>尚未逢史事抉择。</span></div>');
     return `<div class="policy-box"><div class="pb-h">本 卷 之 政</div>${rows.join('')}</div>`;
+  }
+
+  // 抉择回响：点「本卷之政」里的某条史事，回看当时的选择、效果与结果句
+  function showEventEcho(idx) {
+    const ev = ((G && G.metrics && G.metrics.events) || [])[idx];
+    if (!ev) return;
+    const turn = (typeof ev.t === 'number') ? ev.t : null;
+    openModal(`
+      <div class="modal echo">
+        <div class="m-kicker">抉 择 回 响${turn != null ? ` · 第 ${turn + 1} / ${S.TURNS.length} 幕` : ''}</div>
+        <h2 class="m-title">${ev.title}</h2>
+        ${turn != null ? `<div class="echo-year">${S.yearLine(turn)} · ${S.ERAS[S.eraOf(S.TURN_STARTS[turn])].name}</div>` : ''}
+        <div class="echo-what"><i>当 时 所 择</i><b>${ev.label}</b>${ev.effect ? `<span>${ev.effect}</span>` : ''}</div>
+        ${ev.msg ? `<p class="m-body">${ev.msg}</p>` : ''}
+        <div class="m-actions"><button class="btn-ghost2" id="echoClose">关闭</button></div>
+      </div>`);
+    $('#echoClose').addEventListener('click', closeModal);
   }
 
   function buildOverviewSide() {
@@ -1686,15 +1703,31 @@
   function doRegAct(reg, id) {
     if (!G) return;
     snapshotUndo(`「${S.REGION_ACTIONS[id].label}」· ${S.REGIONS[reg].name}`);
+    // 岁修前先记下本区各堤旧状，事成后逐处飘出新的堤高 / 「堵口复堤」
+    const pre = id === 'maintain'
+      ? G.tiles.filter(t => t.region === reg && (t.dike > 0 || t.breached)).map(t => ({ t: t, dike: t.dike, breached: !!t.breached }))
+      : [];
     const res = S.regionAct(G, reg, id);
     if (!res.ok) { undoStack.pop(); toast(res.msg, true); return; }
     lastTurnSnap = null;
     const towns = G.tiles.filter(t => t.region === reg && t.settle > 0);
-    const label = id === 'survey' ? `调查 ${'ⅠⅡ'.charAt(clamp(G.regions[reg].survey - 1, 0, 1))} 级` : '岁修 · 堤 +26';
-    const spots = towns.length ? towns.slice(0, 3) : G.tiles.filter(t => t.region === reg && (t.dike > 0 || t.breached)).slice(0, 3);
-    if (spots.length) {
-      addFloater(spots[0], label, '#f0c76d', true);
-      spots.forEach(t => addPulse(t, 'rgba(244,212,137,A)', 0.85));
+    if (id === 'survey') {
+      const label = `调查 ${'ⅠⅡ'.charAt(clamp(G.regions[reg].survey - 1, 0, 1))} 级 · 文录 +1`;
+      if (towns.length) {
+        addFloater(towns[0], label, '#f0c76d', true);
+        towns.forEach((t, i) => addPulse(t, 'rgba(244,212,137,A)', i === 0 ? 0.9 : 0.6));
+      }
+    } else {
+      let n = 0, fixed = 0;
+      for (const b of pre) {
+        const t = b.t;
+        if (b.breached) {
+          if (!t.breached) { fixed++; n++; addFloater(t, '堵口复堤', '#f0c76d', false); addPulse(t, 'rgba(244,212,137,A)', 0.9); }
+        } else if (t.dike > b.dike + 0.5) {
+          n++; addFloater(t, `堤 ${Math.round(t.dike)}`, '#f0c76d', false); addPulse(t, 'rgba(244,212,137,A)', 0.8);
+        }
+      }
+      if (!n && towns.length) addFloater(towns[0], '岁修 · 已完成', '#f0c76d', true);
     }
     sfx('act');
     toast(res.msg);
@@ -1736,6 +1769,7 @@
     const b = e.target.closest('button');
     if (!b) return;
     if (b.id === 'sideHandle') { document.body.classList.toggle('sheet-min'); renderSide(); return; }
+    if (b.dataset.echo !== undefined) { showEventEcho(+b.dataset.echo); return; }
     if (b.dataset.fshide !== undefined) { firstStepsHidden = true; renderSide(); return; }
     if (b.dataset.undo !== undefined) { doUndo(); return; }
     if (b.dataset.turnundo !== undefined) { doTurnUndo(); return; }
@@ -2182,6 +2216,7 @@
         </div>
         <div class="end-actions">
           ${lastTurnSnap ? '<button class="btn-ghost2" id="btnEndUndo" title="回到最后一幕结算之前，再看看">↶ 回退最后一幕</button>' : ''}
+          <button class="btn-ghost2" id="btnEndRecords" title="看历代合卷记录、综合分走势与史事抉择录">历代长卷</button>
           <button class="btn-ghost2" id="btnExport">导出《流域志》</button>
           <button class="btn-main" id="btnAgain">再启一卷</button>
         </div>
@@ -2189,6 +2224,7 @@
     if (hist.length >= 2) setTimeout(() => drawEndChart(hist), 30);
     $('#btnAgain').addEventListener('click', () => { closeModal(); showStart(); });
     $('#btnExport').addEventListener('click', exportChronicle);
+    $('#btnEndRecords').addEventListener('click', () => showRecords(() => showEnding(f)));
     const eu = $('#btnEndUndo');
     if (eu) eu.addEventListener('click', doTurnUndo);
   }
@@ -2280,7 +2316,7 @@
             <li><em>看地图</em>：按住地图拖动平移，滚轮缩放（以鼠标所在处为锚）；键盘 <span class="kbd">+</span> / <span class="kbd">−</span> 缩放、<span class="kbd">0</span> 看全图；右下 <span class="kbd">＋</span> <span class="kbd">－</span> <span class="kbd">全</span> 按钮亦可；缩略图显示全图、迷雾与当前视野框，点击或拖动即跳转视角。</li>
             <li><em>四层视图</em>：左上「地貌 / 水险 / 文录 / 圩迹」。「水险」层色带<em>拉伸至 0–50%</em>（0 / 10% / 20% / 30% / 40% / 50%+ 刻度），五成以上一律深红；图例并实时显示当前蓄洪损失与洪水放大倍数。</li>
             <li><em>图例可折叠</em>：地图右上「图例 ▾」点一下便收成小小的「图例 ▸」，把地图让出来；收展状态自动记住。</li>
-            <li><em>本卷之政</em>：未选地片时，总览侧栏的「本卷之政」列出起源之利、历次史事抉择、江湖形势（如「舍南保北」后江汉 ×0.55 · 洞庭 ×1.55）与仍在生效的短期庇佑（余 N 幕）；只列已发生之事，不剧透未逢的史事。</li>
+            <li><em>本卷之政</em>：未选地片时，总览侧栏的「本卷之政」列出起源之利、历次史事抉择、江湖形势（如「舍南保北」后江汉 ×0.55 · 洞庭 ×1.55）与仍在生效的短期庇佑（余 N 幕）；只列已发生之事，不剧透未逢的史事。点任一条史事抉择可回看「**抉择回响**」——当幕年代、当时所择、效果与结果句。</li>
             <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；年份下的「<em>年表</em>」小标可点开长卷年表；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」有 <em>长卷年表 / 开卷指引 / 字号（标准·大号）/ 音效（关·开）/ 江流微动（开·关）</em>；底栏「史录」查看全卷编年（可按 史事 / 灾伤 / 吉事 / 时代 / 纪事 筛选，标签上带条数）。</li>
             <li><em>按键</em>：<span class="kbd">1</span>–<span class="kbd">4</span> 切 地貌 / 水险 / 文录 / 圩迹；<span class="kbd">H</span> 或 <span class="kbd">?</span> 开玩法；<span class="kbd">Enter</span> 演进 / 弹窗默认钮（余力确认框默认「再想想」）；<span class="kbd">Esc</span> 关闭帮助、确认、编年、城邑、存档；<span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销上一步；<span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> 缩放与全图。窄屏（手机）时侧栏改为底部抽屉，点把手可收起 / 展开。</li>
           </ul>
@@ -2697,22 +2733,29 @@
   }
 
   // ------------------------------------------------------------ 开始界面
-  // 历代长卷：全部合卷记录（最新在上）
-  function showRecords() {
+  // 历代长卷：全部合卷记录（最新在上）；可从终卷打开，关窗后回调重开终卷
+  let recordsBack = null;
+  function closeRecords() { const cb = recordsBack; recordsBack = null; closeModal(); if (cb) cb(); }
+  function showRecords(onBack) {
+    recordsBack = typeof onBack === 'function' ? onBack : null;
     const recs = loadRecords().slice().reverse();
     const union = medalUnion(recs);
     const best = recs.reduce((a, r) => (!a || r.overall > a.overall) ? r : a, null);
+    const isBest = r => !!(best && r.sig === best.sig);
     let galleryN = 0; try { galleryN = loadGallery().length; } catch (e) { /* 忽略 */ }
-    const rows = recs.map((r, i) => `<div class="rec-row">
+    const rows = recs.map((r, i) => {
+      const chTxt = (r.choices || []).map(c => `${(c.title || '').replace(/？$/, '')}→${c.label}`).join('；');
+      return `<div class="rec-row${isBest(r) ? ' best' : ''}" title="${chTxt ? '本卷抉择：' + chTxt : r.title}">
         <span class="rec-seal g-${r.grade}">${r.grade}</span>
-        <span class="rec-main"><b>${r.title}</b><em>${r.originName || ''} · 综合 ${r.overall} 分 · 人口 ${Number(r.pop || 0).toFixed(0)} 万 · 勋记 ${r.medals || 0} / 8</em></span>
+        <span class="rec-main"><b>${r.title}${isBest(r) ? ' <i class="rec-best">◆ 最佳</i>' : ''}</b><em>${r.originName || ''} · 综合 ${r.overall} 分 · 人口 ${Number(r.pop || 0).toFixed(0)} 万 · 勋记 ${r.medals || 0} / 8</em></span>
         <span class="rec-date">第 ${recs.length - i} 卷<br>${dateTag(r.d)}</span>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     // 历卷综合分小柱（旧 → 新，满分 100）
     const chrono = recs.slice().reverse();
     const bMax = Math.max(40, best ? best.overall : 40);
     const barH = v => Math.round(Math.max(8, Math.min(100, (v || 0) / bMax * 100)));
-    const trendHtml = chrono.length >= 2 ? `<div class="rec-trend-wrap"><div class="rt-h">历卷综合分走势<em>旧 → 新 · 柱高按最高卷归一 · 共 ${chrono.length} 卷</em></div><div class="rec-trend">${chrono.map((r, i) => `<span class="rt-bar g-${r.grade}" style="height:${barH(r.overall)}%" title="第 ${i + 1} 卷 · ${r.grade} ${r.overall} 分「${r.title.split(' · ')[0]}」"></span>`).join('')}</div></div>` : '';
+    const trendHtml = chrono.length >= 2 ? `<div class="rec-trend-wrap"><div class="rt-h">历卷综合分走势<em>旧 → 新 · 柱高按最高卷归一 · 共 ${chrono.length} 卷</em></div><div class="rec-trend">${chrono.map((r, i) => `<span class="rt-bar g-${r.grade}${isBest(r) ? ' best' : ''}" style="height:${barH(r.overall)}%" title="第 ${i + 1} 卷 · ${r.grade} ${r.overall} 分「${r.title.split(' · ')[0]}」"></span>`).join('')}</div></div>` : '';
     // 史事抉择录：把历卷的抉择汇总——看看自己偏走哪条路
     const byEv = {};
     recs.forEach(r => (r.choices || []).forEach(c => {
@@ -2735,7 +2778,7 @@
         ${choiceHtml}
         <div class="m-actions"><button class="btn-ghost2" id="recordsClose">关闭</button></div>
       </div>`, 'over-start');
-    $('#recordsClose').addEventListener('click', closeModal);
+    $('#recordsClose').addEventListener('click', closeRecords);
   }
 
   function showStart() {
@@ -2794,7 +2837,7 @@
     const ib = $('#btnImportStart');
     if (ib) ib.addEventListener('click', () => { const fi = $('#fileImport'); if (fi) fi.click(); });
     const rbtn = $('#btnRecords');
-    if (rbtn) rbtn.addEventListener('click', showRecords);
+    if (rbtn) rbtn.addEventListener('click', () => showRecords());
     $('#modalRoot').className = '';
     $('#modalRoot').innerHTML = '';
     modalOpen = false;
@@ -2940,7 +2983,8 @@
       if (e.key === 'Escape') {
         if (menu && !menu.hidden) { menu.hidden = true; return; }
         if (modalOpen) {
-          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro, .modal.roadmap, .modal.records')) { e.preventDefault(); closeModal(); return; }
+          if (document.querySelector('.modal.records')) { e.preventDefault(); closeRecords(); return; }
+          if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro, .modal.roadmap, .modal.echo')) { e.preventDefault(); closeModal(); return; }
         }
       }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
@@ -2950,7 +2994,7 @@
       if (e.key === 'Enter' && document.activeElement === document.body) {
         if (modalOpen) {
           const cf = document.querySelector('.modal.confirm');
-          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose, #introGo, #roadmapClose, #recordsClose');
+          const b = cf ? document.querySelector('#endCancel') : document.querySelector('#repNext, #helpClose, #chronicleClose, #townsClose, #savesClose, #introGo, #roadmapClose, #recordsClose, #echoClose');
           if (b) { e.preventDefault(); b.click(); }
         } else if (G && !G.ended) { e.preventDefault(); endTurn(); }
       }
@@ -3008,7 +3052,7 @@
   showStart();
   window.__ZEGUO__ = {
     get state() { return G; }, get layer() { return layer; }, get cam() { return cam; }, get geo() { return geo; },
-    get floaters() { return floaters.length; }, get pulses() { return fx.filter(f => f.ring).length; },
+    get floaters() { return floaters.length; }, get floaterTexts() { return floaters.map(f => f.text); }, get pulses() { return fx.filter(f => f.ring).length; },
     get sceneTiles() { return sceneMark ? [...sceneMark.tiles] : []; },
     get modalCls() { return $('#modalRoot').className; },
     screenOf(id) {

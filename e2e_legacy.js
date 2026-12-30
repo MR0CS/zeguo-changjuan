@@ -86,6 +86,43 @@ const path = require('path');
   await page.waitForTimeout(180);
   await page.screenshot({ path: 'shots/229-policy-box.png' });
 
+  // 2c) 本卷之政 → 点史事行 → 「抉择回响」弹窗；Esc 可关
+  await page.click('#side .pb-ev'); await page.waitForTimeout(320);
+  const echoModal = await page.evaluate(() => ({
+    modal: !!document.querySelector('.modal.echo'),
+    kicker: ((document.querySelector('.modal.echo .m-kicker') || {}).innerText || '').replace(/\s+/g, ' '),
+    title: (document.querySelector('.modal.echo .m-title') || {}).innerText,
+    year: ((document.querySelector('.modal.echo .echo-year') || {}).innerText || '').replace(/\s+/g, ' '),
+    what: ((document.querySelector('.modal.echo .echo-what') || {}).innerText || '').replace(/\s+/g, ' '),
+    body: ((document.querySelector('.modal.echo .m-body') || {}).innerText || '').replace(/\s+/g, ' ')
+  }));
+  await page.screenshot({ path: 'shots/233-event-echo-modal.png' });
+  await page.keyboard.press('Escape'); await page.waitForTimeout(260);
+  const echoClosed = (await page.locator('.modal.echo').count()) === 0;
+
+  // 2d) 岁修反馈：给江汉一亩田筑起旧堤 60 并给足治理力 → 切回总览，岁修按钮见「堤均 60 → 86」；点下后该格飘出「堤 86」
+  await page.evaluate(() => {
+    const g = window.__ZEGUO__.state;
+    const t = g.tiles.find(t => t.region === 0 && Sim.isOwned(g, t) && !t.breached);
+    if (t) t.dike = 60;
+    g.gp = Math.max(g.gp, 6);
+  });
+  await page.evaluate(() => { const z = window.__ZEGUO__; const t = z.state.tiles.find(t => t.region === 0 && t.dike >= 60); z.focus(t.id, 1.15); });
+  await page.waitForTimeout(220);
+  const dtPos = await page.evaluate(() => { const z = window.__ZEGUO__; const t = z.state.tiles.find(t => t.region === 0 && t.dike >= 60); return z.screenOf(t.id); });
+  await page.mouse.click(dtPos.x, dtPos.y); await page.waitForTimeout(260);
+  if (await page.locator('#side .x-btn').count()) { await page.click('#side .x-btn'); await page.waitForTimeout(280); }
+  const maintBtn = await page.evaluate(() => { const b = document.querySelector('.regbtn[data-regact="maintain"][data-reg="0"]'); return { dis: b ? b.disabled : null, txt: b ? b.innerText.replace(/\s+/g, ' ') : '' }; });
+  await page.click('.regbtn[data-regact="maintain"][data-reg="0"]'); await page.waitForTimeout(180);
+  const maintRes = await page.evaluate(() => ({
+    dike: Math.round(window.__ZEGUO__.state.tiles.filter(t => t.region === 0).reduce((a, t) => Math.max(a, t.dike), 0)),
+    floaters: window.__ZEGUO__.floaterTexts,
+    pulses: window.__ZEGUO__.pulses,
+    gp: window.__ZEGUO__.state.gp,
+    toast: (document.querySelector('#toast') || {}).innerText || ''
+  }));
+  await page.screenshot({ path: 'shots/234-maintain-feedback.png' });
+
   // 3) 快进到第 21 幕（帝国水利，可围圩），选一块可围圩之水田看「若在此围圩」与按钮副题
   let polderView = null;
   for (let guard = 0; guard < 40; guard++) {
@@ -192,6 +229,21 @@ const path = require('path');
   }));
   const recs4 = await recs();
 
+  // 8) 终卷 →「历代长卷」按钮 → 弹窗（最佳卷高亮 ◆ 最佳）→ Esc 回到终卷（不重复记档）
+  await page.click('#btnEndRecords'); await page.waitForTimeout(320);
+  const fromEnding = await page.evaluate(() => ({
+    records: !!document.querySelector('.modal.records'),
+    rows: document.querySelectorAll('.modal.records .rec-row').length,
+    bestRows: document.querySelectorAll('.modal.records .rec-row.best').length,
+    bestTag: ((document.querySelector('.rec-best') || {}).innerText || '').trim(),
+    barBest: document.querySelectorAll('.modal.records .rt-bar.best').length,
+    bestHover: (() => { const e = document.querySelector('.modal.records .rec-row.best'); return e ? (e.getAttribute('title') || '').slice(0, 32) : ''; })()
+  }));
+  await page.screenshot({ path: 'shots/235-records-best.png' });
+  await page.keyboard.press('Escape'); await page.waitForTimeout(420);
+  const backToEnding = await page.evaluate(() => ({ ending: !!document.querySelector('.modal.ending'), recItems: document.querySelectorAll('.end-records .rec-item').length }));
+  const recsAfterBack = (await recs()).length;
+
   // 7) 三卷后再看历代长卷：综合分走势 3 柱、史事抉择录 7 行
   await page.click('#btnAgain'); await page.waitForTimeout(420);
   await page.click('#btnRecords'); await page.waitForTimeout(320);
@@ -209,12 +261,15 @@ const path = require('path');
   console.log('[1] base:', JSON.stringify(baseStor));
   console.log('[2] event echo:', JSON.stringify(echo));
   console.log('[2b] policy after 1st event:', JSON.stringify(policy1));
+  console.log('[2c] echo modal:', JSON.stringify(echoModal), '| Esc closed:', echoClosed);
+  console.log('[2d] maintain btn:', JSON.stringify(maintBtn), '→', JSON.stringify(maintRes));
   console.log('[3] polder view:', JSON.stringify(polderView));
   console.log('[4] policy after 舍南保北:', JSON.stringify(policyJing && { flood: policyJing.flood, policy: policyJing.policy.slice(-70) }));
   console.log('[5] ending1:', JSON.stringify(ending1), '| recs:', recs1.length, JSON.stringify(recs1.map(r => ({ g: r.grade, o: r.overall, m: r.medals, ch: (r.choices || []).length }))));
   console.log('[6] startRecs:', JSON.stringify(startRecs), '| modal:', JSON.stringify(recModal), '| Esc closed:', recModalClosed);
   console.log('[7] ending2:', JSON.stringify(ending2), '| recs:', recs2.length, '| after undo:', JSON.stringify(afterUndo), '→ re-end recs:', recs3.length, JSON.stringify(endingAfter));
   console.log('[8] ending3:', JSON.stringify(ending3), '| recs:', recs4.length);
+  console.log('[8b] ending→records→ending:', JSON.stringify(fromEnding), '| back:', JSON.stringify(backToEnding), '| recs after back:', recsAfterBack);
   console.log('[9] trend/choices:', JSON.stringify(recTrend));
   console.log('errors:', errors);
   await browser.close();
