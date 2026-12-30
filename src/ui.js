@@ -443,6 +443,7 @@
     drawFog(visSet);
     drawTerritoryBorders();
     drawRegionLabels();
+    drawSettleNames();
 
     // 7. 选中 / 悬停
     if (sel >= 0 && G.tiles[sel]) {
@@ -768,6 +769,34 @@
     ctx.restore();
   }
 
+  // 聚落名：镜头拉近时在邑徽上方挂一枚暗底金边小签，写出邑名（如「云梦邑」）
+  function drawSettleNames() {
+    if (!G || cam.zoom < 0.82) return;
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '600 11.5px "Noto Serif SC","Songti SC","SimSun",serif';
+    for (const t of G.tiles) {
+      if (t.settle <= 0 || !t.sname) continue;
+      if (!S.isVisible(G, t)) continue;
+      const tw = ctx.measureText(t.sname).width;
+      const w = tw + 12, h = 17, x = t.x, y = t.y - 29;
+      const r = 3.5, l = x - w / 2, tp = y - h / 2;
+      ctx.beginPath();
+      ctx.moveTo(l + r, tp);
+      ctx.lineTo(l + w - r, tp); ctx.quadraticCurveTo(l + w, tp, l + w, tp + r);
+      ctx.lineTo(l + w, tp + h - r); ctx.quadraticCurveTo(l + w, tp + h, l + w - r, tp + h);
+      ctx.lineTo(l + r, tp + h); ctx.quadraticCurveTo(l, tp + h, l, tp + h - r);
+      ctx.lineTo(l, tp + r); ctx.quadraticCurveTo(l, tp, l + r, tp);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(6,13,11,0.76)'; ctx.fill();
+      ctx.strokeStyle = t.settle >= 3 ? 'rgba(240,197,109,0.85)' : 'rgba(217,164,65,0.5)';
+      ctx.lineWidth = t.settle >= 3 ? 1.3 : 1; ctx.stroke();
+      ctx.fillStyle = t.settle >= 3 ? '#f6e3b0' : '#e8d7a8';
+      ctx.fillText(t.sname, x, y + 0.6);
+    }
+    ctx.restore();
+  }
+
   function drawRegionLabels() {
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -948,7 +977,11 @@
       const a = S.analyzeTile(G, t);
       const rk = riskOf(t);
       const lake = t.lakeId && S.LAKE_CELLS[t.lakeId] ? ' · ' + S.LAKE_CELLS[t.lakeId].name : '';
-      html = `<b>${S.REGIONS[t.region].name} · ${S.TERRAIN_NAMES[t.terrain]}${lake}</b><br><span class="t-sub">${S.USE_NAMES[t.use]}　岁入 <b style="font-family:var(--serif)">${f2(a.y)}</b></span>`;
+      if (t.settle > 0 && t.sname) {
+        html = `<b>${t.sname}</b> <span class="t-ename">${S.REGIONS[t.region].name} · ${S.TERRAIN_NAMES[t.terrain]}${lake} · ${'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2))} 级聚落</span><br><span class="t-sub">${S.USE_NAMES[t.use]}　岁入 <b style="font-family:var(--serif)">${f2(a.y)}</b></span>`;
+      } else {
+        html = `<b>${S.REGIONS[t.region].name} · ${S.TERRAIN_NAMES[t.terrain]}${lake}</b><br><span class="t-sub">${S.USE_NAMES[t.use]}　岁入 <b style="font-family:var(--serif)">${f2(a.y)}</b></span>`;
+      }
       // 荒地不事生产：顺手给出「若垦为…约产几何」的预告（山野、湖荡不可直垦，不预告）
       if (t.use === 'wild' && ['P', 'D', 'E', 'B'].includes(t.terrain)) {
         const pv = S.analyzeTile(G, S.simulateTile(t, 'paddy'));
@@ -1309,7 +1342,11 @@
     if (chk.ok) {
       const p = S.previewAct(G, t, id);
       const d = p.y - a.y;
-      if (Math.abs(d) >= 0.005) sub = `<span class="sub ${d > 0 ? 'up' : 'down'}">岁入 ${f2(p.y)}（${d > 0 ? '+' : ''}${d.toFixed(2)}）</span>`;
+      if (id === 'dike') {
+        const nd = S.simulateTile(t, 'dike').dike;
+        sub = `<span class="sub ${p.mit > a.mit + 0.001 ? 'up' : ''}">堤 ${Math.round(nd)} · 御洪 −${Math.round(p.mit * 100)}%${Math.round((p.hR - a.hR) * 100) < 0 ? '（洪险 −' + Math.round((a.hR - p.hR) * 100) + ' 点）' : ''}</span>`;
+      }
+      else if (Math.abs(d) >= 0.005) sub = `<span class="sub ${d > 0 ? 'up' : 'down'}">岁入 ${f2(p.y)}（${d > 0 ? '+' : ''}${d.toFixed(2)}）</span>`;
       else sub = `<span class="sub">岁入不变</span>`;
       tip += `\n\n若行此策 → 岁入 ${f2(p.y)}（现 ${f2(a.y)}）；洪 ${pct(p.hR)} · 涝 ${pct(p.hW)} · 旱 ${pct(p.hD)}`;
     } else {
@@ -1346,6 +1383,13 @@
     const lake = t.lakeId && S.LAKE_CELLS[t.lakeId] ? `<i></i>${S.LAKE_CELLS[t.lakeId].name}` : '';
     const rk = riskOf(t);
     const r = rk.r;
+    // 堤防的御洪之效，直接写明（堤 X · 御洪 −Y%）
+    let dikeLine = '';
+    if (!isRiver && !rk.approx) {
+      if (t.breached) dikeLine = `<div class="dike-line bad">决口未堵 · 堤防失效：须「筑堤」堵口，或于本区「岁修」复堤</div>`;
+      else if (t.dike > 0) dikeLine = `<div class="dike-line">堤防 ${Math.round(t.dike)} · 御洪 −${Math.round(a.mit * 100)}%${t.dike < 30 ? ' · 将溃，宜岁修' : ''}</div>`;
+      else if (t.terrain !== 'M' && t.terrain !== 'H' && (t.proxRiver + t.proxLake > 0.16 || t.elev < 50)) dikeLine = `<div class="dike-line dim">未筑堤防 · 筑堤（2 力）至 55，可御洪 −44%</div>`;
+    }
     const riskRows = isRiver ? `
       <div class="sec">
         <div class="sec-h">江 河 水 道</div>
@@ -1363,11 +1407,13 @@
               ? '河滩地：新淤沃土，最宜稻作；然地势低、紧邻河道，洪险为诸地形之最，旱损几可忽略。上面三险为「若垦为水田」之估算。'
               : '荒芜之地：草木蒙茸。上面三险为「若垦为水田」之估算；可垦为水田、旱地，或留作渔采。'))
           : `岁入 = 潜力 ${f2(a.pot)} ×（1 − 常年损减 ${pct(a.h)}）。已计入堤防之护；流域蓄洪 ${a.storage.toFixed(1)}，洪水放大 ×${a.floodAmp.toFixed(2)}。`}</div>
+        ${dikeLine}
       </div>`;
+    const snameShown = t.settle > 0 && !!t.sname;
     const chips = [];
     chips.push(`<span class="chip">${isRiver ? waterName(t) : S.TERRAIN_NAMES[t.terrain]}</span>`);
     if (!isRiver) chips.push(owned ? '<span class="chip gold">聚落辖域</span>' : '<span class="chip blue">辖域之外</span>');
-    if (t.settle > 0) chips.push(`<span class="chip gold">聚落 ${'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2))} 级</span>`);
+    if (t.settle > 0 && !(t.sname && snameShown)) chips.push(`<span class="chip gold">聚落 ${'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2))} 级</span>`);
     if (t.pond) chips.push('<span class="chip blue">陂塘</span>');
     if (t.dike > 0) chips.push(`<span class="chip gold">堤防 ${Math.round(t.dike)}</span>`);
     if (t.breached) chips.push('<span class="chip red">决口待堵</span>');
@@ -1408,7 +1454,8 @@
       <div class="tile-head">
         <div>
           <div class="tile-loc">${regDef.name}${isRiver ? ' · ' + waterName(t) : lake}</div>
-          <div class="tile-title">${S.USE_NAMES[t.use]}</div>
+          <div class="tile-title">${t.settle > 0 && t.sname ? t.sname : S.USE_NAMES[t.use]}</div>
+          ${t.settle > 0 && t.sname ? `<div class="tile-sub">${S.USE_NAMES[t.use]} · 聚落 ${'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2))} 级</div>` : ''}
         </div>
         <button class="x-btn" data-unselect title="返回流域总览">✕</button>
       </div>
@@ -1554,7 +1601,7 @@
     } else if (id === 'dike') ftext = wasBreached ? '堵口复堤' : `堤防 ${Math.round(tile.dike)}`;
     else if (id === 'pond') ftext = '陂塘已成';
     else if (id === 'settle') ftext = `升格 ${'ⅠⅡⅢ'.charAt(clamp(tile.settle - 1, 0, 2))} 级`;
-    else if (id === 'found') ftext = '立邑 · 新邑';
+    else if (id === 'found') ftext = `立邑 · ${tile.sname || '新邑'}`;
     addPulse(tile, fcol === '#f0c76d' ? 'rgba(244,212,137,A)' : 'rgba(224,122,95,A)', 0.95);
     addFloater(tile, ftext, fcol, true);
     sfx(id === 'restore' ? 'low' : 'act');
@@ -1669,7 +1716,7 @@
         <div class="lg-haz-head"><span>常年损减（洪 + 涝 + 旱）</span><span>0 → 50%+</span></div>
         <span class="grad haz-grad" style="background:${gradCss(HAZ_STOPS)}"></span>
         <div class="lg-ticks"><span>0</span><span>10%</span><span>20%</span><span>30%</span><span>40%</span><span>50%+</span></div>
-        <div class="lg-note">色带拉伸至 <b>0–50%</b>：五成以上一律深红。${cur}水险已计入堤防；荒地、湿地与河滩按「若垦为水田」估算，江河水道为水色。</div>
+        <div class="lg-note">色带拉伸至 <b>0–50%</b>：五成以上一律深红。${cur}水险已计入堤防（堤 55 御洪 −44%，堤 100 御洪 −80%）；荒地、湿地与河滩按「若垦为水田」估算，江河水道为水色。</div>
       </div>`;
     } else if (layer === 'mod') {
       body = `<div class="lg-row"><span>改造强度</span><span class="grad" style="background:${gradCss(MOD_STOPS)}"></span><span>原野 → 圩田</span></div>
@@ -1710,7 +1757,7 @@
     const popCls = dPop > 0.05 ? 'up' : dPop < -0.05 ? 'down' : 'flat';
     const ratioCls = rep.ratio >= 1.02 ? 'up' : rep.ratio >= 0.92 ? 'flat' : 'down';
     const evHtml = rep.events.map(e => {
-      const cls = (e.type === 'bounty' || e.type === 'migrants') ? 'good' : (e.type === 'flood' || e.type === 'drought' || e.type === 'famine' || e.type === 'plague' || e.type === 'locust') ? 'bad' : 'info';
+      const cls = (e.type === 'bounty' || e.type === 'migrants' || e.type === 'omenGood') ? 'good' : (e.type === 'flood' || e.type === 'drought' || e.type === 'famine' || e.type === 'plague' || e.type === 'locust' || e.type === 'omenBad') ? 'bad' : 'info';
       return `<li class="${cls}">${e.text}</li>`;
     }).join('');
     const notes = rep.notes.filter(n => !n.startsWith('时代更替'));
@@ -1947,6 +1994,9 @@
     }).join('');
     const hist = Array.isArray(G.history) ? G.history : [];
     const keysHtml = keyMoments().map(m => `<div class="er-key ${m.tag}">${m.l.text}</div>`).join('');
+    const medals = f.medals || [];
+    const gotMedals = medals.filter(x => x.got).length;
+    const medalsHtml = medals.map(x => `<div class="md-item${x.got ? ' got' : ''}" title="${x.cond}"><b>${x.name}</b><span>${x.got ? x.note : '未得 · ' + x.cond}</span></div>`).join('');
     openModal(`
       <div class="modal ending">
         <div class="seal">${f.grade}<small>终评</small></div>
@@ -1969,6 +2019,10 @@
         <div class="end-gallery">
           <div class="er-title">品 题 图 鉴<em>已集 ${gotCount} / ${ENDING_LIST.length} · 六种品题，各有其卷</em></div>
           <div class="eg-grid">${galleryHtml}</div>
+        </div>
+        <div class="end-medals">
+          <div class="er-title">卷 中 勋 记<em>本卷所得 ${gotMedals} / ${medals.length}</em></div>
+          <div class="md-grid">${medalsHtml}</div>
         </div>
         <div class="end-actions">
           ${lastTurnSnap ? '<button class="btn-ghost2" id="btnEndUndo" title="回到最后一幕结算之前，再看看">↶ 回退最后一幕</button>' : ''}
@@ -1994,6 +2048,9 @@
     lines.push(`终卷品题：${f.title} —— ${f.subtitle}`);
     lines.push(`终评：${f.grade}（综合 ${f.overall} 分）｜ 生民 ${f.popScore} · 永续 ${f.resilience} · 文录 ${f.research}`);
     lines.push(`终卷人口 ${f.pop.toFixed(1)} 万；平均余粮率 ${Math.round(f.avgRatio * 100)}%；存留湿地 ${f.wetlandTiles} 处（含还湖 ${f.metrics.restored} 处）；圩垸 ${f.metrics.poldersBuilt} 座；决口 ${f.metrics.breaches} 次；灾伤 ${f.metrics.popLost.toFixed(1)} 万。`);
+    const ms = f.medals || [];
+    lines.push(`勋记：${ms.filter(x => x.got).map(x => x.name).join('、') || '无'}（${ms.filter(x => x.got).length} / ${ms.length}）`);
+    lines.push(`诸邑：${G.tiles.filter(t => t.settle > 0).map(t => `${t.sname || S.tileLabel(t)}（${'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2))} 级）`).join('、') || '无'}`);
     lines.push('');
     lines.push('—— 编年 ——');
     for (const l of G.log) lines.push(l.text);
@@ -2050,6 +2107,7 @@
           <h3>聚落：出生点、辖域与迷雾</h3>
           <ul>
             <li>每卷开局，先民会在五区之中<em>随机择一处水滨立邑</em>（一级聚落）。</li>
+            <li><em>邑名</em>：每座聚落立邑时按所在地取一个邑名（如「云梦邑」「姑苏邑」「居巢邑」），镜头拉近时悬于邑徽之上，也见于侧栏、城邑名录与终卷志书。邑毁或随波而没，其名亦废。</li>
             <li><em>辖域</em>：一级聚落辖其周围 1 格，二级 2 格，三级 3 格。<em>只有辖域之内的地片</em>才能开垦、筑塘、筑堤、围圩——岁入也只计辖域之内的田亩。地图上沿辖域外缘描一圈<em>金线</em>。</li>
             <li><em>迷雾</em>：只有聚落的视野能揭开地图——视野比辖域多出一圈（一级 2 格、二级 3 格、三级 4 格）。遮在云雾里的格子既看不到地情，也不能点选行事。</li>
             <li>想在别处开垦，须先在<em>视野之内、辖域之外</em>的荒地或田亩上<em>「立邑建聚落」</em>（耗 3 力），或把旧邑<em>「升格」</em>（耗 2 力）以扩辖域与视野。若洪水毁去最后一处邑，遗民会在最高亢的已耕之地上结茅重建。</li>
@@ -2074,6 +2132,7 @@
             <li><em>预计余粮</em>：顶栏「余粮」显示本幕<em>预计</em>余粮率（数字前标「预」），由当前辖域田亩的期望岁入算出；结算后以实收为准。低于 97% 时底栏预警「恐闹饥荒」。</li>
             <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；底栏「史录」查编年；顶栏「城邑」列出诸邑。</li>
             <li><em>天时与年表</em>：总览顶部的「天时预告」写明本幕洪 / 旱压力（轻 · 中 · 重），并预告演进后的下一幕天时与将逢的史事；「仍要演进」确认框里也附同一句。点年份下的「<em>年表</em>」小标或「更多 ▾ → 长卷年表」，可看三十幕的六时代、每幕天时、◆ 史事与已往结算（余粮率 · 人口），「今」金框即当前幕。</li>
+            <li><em>天时小记</em>：除七幕史事之外，寻常之幕约有一半会逢一件小小的天时人事——如「时雨知节」「江鱼大上」「秋雨连绵」「寒露早至」「江汛早至」「春旱少雨」。它们只动<em>本幕</em>的岁入或灾情轻重（多不过一成上下），结算卡与编年「纪事」里可见；正负相抵，不偏长局。</li>
             <li><em>开卷指引</em>　每启新卷，落笔之后会先弹出「开卷指引」：一屏写明<em>目标</em>（三维计分、等第、六种品题）与<em>四步操作</em>（点地片 / 花治理力 / 看余粮 / 演进），并点出本卷立邑之地。按 <span class="kbd">Enter</span> 或「开始经营」即可开打，关闭后「起步三事」与「演进」各闪两下金边。勾选「以后开卷不再自动弹出」可免去，随时在「更多 ▾ → 开卷指引」重看。</li>
             <li><em>起步清单</em>：头三幕侧栏上方有一张「起步三事」小清单——垦一块田、做一次调查、演进到下一幕；做完一项勾一项，三项皆成即自动消失，也可点「收起」。</li>
           </ul>
@@ -2081,7 +2140,7 @@
         <section class="help-sec" id="hsec-numbers">
           <h3>数值怎么读</h3>
           <ul>
-            <li><em>岁入</em> = 潜力 ×（1 − 常年损减）。三险条分别表示洪水、内涝、干旱所造成的期望损失比例，已计入堤防之护。</li>
+            <li><em>岁入</em> = 潜力 ×（1 − 常年损减）。三险条分别表示洪水、内涝、干旱所造成的期望损失比例，已计入堤防之护：堤防 55 约御洪 −44%，堤 100 约 −80%；侧栏「堤防」一行会写明当前御洪之效。</li>
             <li><em>余粮率</em> = 岁入 ÷ 口粮所需（每万人每回合耗粮 0.12）。余粮率长期低于 100%，人口便会因饥馑而减。</li>
             <li><em>治理力</em> 每回合回满，不累积；聚落每级 +0.35（至多计 10 级，+3.5 封顶），调查每级 +0.2。考古调查每级仅耗 <em>1 力</em>——若有 1 点余力，正好去做调查；但须本区已有聚落，且五区皆有邑、皆精查，文录方得满分。</li>
           </ul>
@@ -2216,8 +2275,9 @@
       const served = G.tiles.filter(x => { if (!own.has(x.id)) return false; const n = S.nearestSettle(G, x); return n && n.s.id === t.id; }).length;
       const lv = 'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2));
       const dike = t.breached ? ' · <i class="tr-bad">决口待堵</i>' : (t.dike > 0 ? ` · 堤 ${Math.round(t.dike)}` : '');
+      const nm = t.sname || (S.REGIONS[t.region].short + '·' + S.TERRAIN_NAMES[t.terrain]);
       return `<button class="town-row" data-town="${t.id}" title="点击前往此处">
-        <span class="town-nm"><b>${S.REGIONS[t.region].short}·${S.TERRAIN_NAMES[t.terrain]} <i style="font-style:normal;color:var(--gold2)">${lv} 级</i></b><em>${t.settle >= 3 ? '城邑' : t.settle === 2 ? '镇邑' : '村落'}${dike}</em></span>
+        <span class="town-nm"><b>${nm} <i style="font-style:normal;color:var(--gold2)">${lv} 级</i></b><em>${S.REGIONS[t.region].short}·${S.TERRAIN_NAMES[t.terrain]} · ${t.settle >= 3 ? '城邑' : t.settle === 2 ? '镇邑' : '村落'}${dike}</em></span>
         <span class="town-meta">岁入 ${f2(a.y)} · 辖域 ${served} 格 · 调查 ${pipsHtml(r.survey, 2)}</span>
       </button>`;
     }).join('');
@@ -2234,7 +2294,8 @@
       closeModal();
       if (!G.tiles[id]) return;
       sel = id; ensureVisible(G.tiles[id]); renderAll();
-      toast(`已至 ${S.tileLabel(G.tiles[id])}（${'ⅠⅡⅢ'.charAt(clamp(G.tiles[id].settle - 1, 0, 2))} 级聚落）`);
+      const tt = G.tiles[id];
+      toast(`已至 ${tt.sname || S.tileLabel(tt)}（${'ⅠⅡⅢ'.charAt(clamp(tt.settle - 1, 0, 2))} 级聚落 · ${S.tileLabel(tt)}）`);
     }));
   }
 
@@ -2327,7 +2388,7 @@
   function showIntro() {
     if (!G) return;
     const sp = G.tiles.find(t => t.settle > 0) || G.tiles[G.spawnId];
-    const where = sp ? `${S.REGIONS[sp.region].name} · ${S.TERRAIN_NAMES[sp.terrain]}` : '水滨';
+    const where = sp ? `${sp.sname ? '『' + sp.sname + '』 · ' : ''}${S.REGIONS[sp.region].name} · ${S.TERRAIN_NAMES[sp.terrain]}` : '水滨';
     const ringN = sp ? G.tiles.filter(t => S.isOwned(G, t)).length : 7;
     openModal(`
       <div class="modal intro">
@@ -2577,7 +2638,7 @@
         // 新局开头：稍候片刻（让镜头与地图先落定）弹出「开卷指引」
         setTimeout(() => { if (G && G.turn === 0 && !G.ended && !modalOpen) showIntro(); }, 340);
       } else {
-        setTimeout(() => toast(`先民随机择地，立邑于 ${where}：辖域内可开垦，视野边缘的荒地可「立邑」拓土`), 350);
+        setTimeout(() => toast(`先民随机择地，立邑于 ${where}${sp.sname ? `，名『${sp.sname}』` : ''}：辖域内可开垦，视野边缘的荒地可「立邑」拓土`), 350);
       }
     }
   }

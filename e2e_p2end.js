@@ -83,6 +83,9 @@ const path = require('path');
       eg: document.querySelectorAll('.eg-item').length,
       egGot: [...document.querySelectorAll('.eg-item.got b')].map(x => x.innerText),
       egCur: [...document.querySelectorAll('.eg-item.cur b')].map(x => x.innerText),
+      md: document.querySelectorAll('.end-medals .md-item').length,
+      mdGot: document.querySelectorAll('.end-medals .md-item.got').length,
+      mdTitle: (document.querySelector('.end-medals .er-title') || {}).innerText || '',
       gal
     };
   });
@@ -101,6 +104,7 @@ const path = require('path');
   console.log('[3] ending:', JSON.stringify({ ending: fin.ending, title: fin.title, hist: fin.hist, chart: fin.chart }));
   console.log('    keys:', fin.keys.length, JSON.stringify(fin.keys.slice(0, 3)));
   console.log('    gallery:', fin.eg, 'cards | got:', JSON.stringify(fin.egGot), '| cur:', JSON.stringify(fin.egCur), '| ls:', JSON.stringify(fin.gal));
+  console.log('    medals:', fin.md, 'items | got:', fin.mdGot, '| title:', JSON.stringify(fin.mdTitle));
   console.log('errors:', errors);
   await browser.close();
 })();

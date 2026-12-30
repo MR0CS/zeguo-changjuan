@@ -1,0 +1,32 @@
+const { chromium } = require('playwright-core');
+const path = require('path');
+(async () => {
+  const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(e.message));
+  await page.route('https://cdn.jsdelivr.net/**', r => r.abort());
+  await page.goto('file:///' + path.resolve(__dirname, '泽国长卷.html').replace(/\\/g, '/'));
+  await page.waitForTimeout(450);
+  await page.evaluate(() => { const orig = Math.random; Math.random = () => 0.42; });
+  await page.click('.origin[data-origin="rice"]'); await page.click('#btnStart'); await page.waitForTimeout(780);
+  const intro = await page.evaluate(() => ({ open: !!document.querySelector('.modal.intro'), here: document.querySelector('.intro-here') ? document.querySelector('.intro-here').innerText : '' }));
+  await page.click('#introGo'); await page.waitForTimeout(420);
+  // 点选邑
+  const spId = await page.evaluate(() => { const g = window.__ZEGUO__.state; const t = g.tiles.find(x => x.settle > 0); window.__ZEGUO__.focus ? 0 : 0; return t.id; });
+  const pt = await page.evaluate((id) => { const z = window.__ZEGUO__; z.focus(id, 1.15); return z.screenOf(id); }, spId);
+  await page.waitForTimeout(320);
+  await page.screenshot({ path: 'shots/221-named-settle.png' });
+  const info = await page.evaluate(() => ({ sname: window.__ZEGUO__.state.tiles.find(x => x.settle > 0).sname }));
+  await page.mouse.click(pt.x, pt.y); await page.waitForTimeout(320);
+  const side = await page.evaluate(() => ({ title: (document.querySelector('.tile-title') || {}).innerText, sub: (document.querySelector('.tile-sub') || {}).innerText, chips: [...document.querySelectorAll('.chips .chip')].map(x => x.innerText) }));
+  await page.screenshot({ path: 'shots/222-named-side.png' });
+  await page.click('#btnTowns'); await page.waitForTimeout(280);
+  const towns = await page.evaluate(() => [...document.querySelectorAll('.town-row')].map(x => x.innerText.replace(/\s+/g, ' ')));
+  await page.screenshot({ path: 'shots/223-named-towns.png' });
+  console.log('intro:', JSON.stringify(intro));
+  console.log('info:', JSON.stringify(info), 'side:', JSON.stringify(side));
+  console.log('towns:', JSON.stringify(towns));
+  console.log('errs', errs);
+  await browser.close();
+})();
