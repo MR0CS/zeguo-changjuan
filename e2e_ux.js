@@ -94,12 +94,21 @@ const path = require('path');
   console.log('[8] after action: turn-rewind btn count:', rewindAfterAct, '| undo btn:', undoCount);
   if (undoCount) { await page.click('#side [data-undo]'); await page.waitForTimeout(300); }
 
-  // 9) 史录 · 编年
+  // 9) 史录 · 编年（含分类筛选）
   await page.click('#btnChronicle'); await page.waitForTimeout(320);
   const chron = { modal: await page.locator('.modal.chronicle').count(), rows: await page.locator('.modal.chronicle .chron-row').count(), hasKai: /开卷/.test(await page.locator('.modal.chronicle').innerText()) };
-  await page.screenshot({ path: 'shots/173-chronicle.png' });
+  const visRows = () => page.evaluate(() => [...document.querySelectorAll('#chronScroll .chron-row')].filter(r => r.style.display !== 'none').length);
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('.chron-tab')].map(b => b.innerText.replace(/\s+/g, ' ')));
+  await page.click('.chron-tab[data-ck="other"]'); await page.waitForTimeout(160);
+  const fOther = { vis: await visRows(), sub: (await page.locator('.modal.chronicle .chron-sub').innerText()).slice(0, 14) };
+  await page.screenshot({ path: 'shots/220-chronicle-filter.png' });
+  await page.click('.chron-tab[data-ck="event"]'); await page.waitForTimeout(160);
+  const fEvent = { vis: await visRows(), sub: (await page.locator('.modal.chronicle .chron-sub').innerText()).slice(0, 14) };
+  await page.click('.chron-tab[data-ck="all"]'); await page.waitForTimeout(160);
+  const fAll = await visRows();
   await page.keyboard.press('Escape'); await page.waitForTimeout(250);
   console.log('[9] chronicle:', JSON.stringify(chron), '| Esc closes:', (await page.locator('.modal').count()) === 0);
+  console.log('    filter tabs:', JSON.stringify(tabs), '| 纪事:', JSON.stringify(fOther), '| 史事:', JSON.stringify(fEvent), '| 全部:', fAll);
 
   // 10) 城邑名录 → 跳转
   await page.click('#btnTowns'); await page.waitForTimeout(320);

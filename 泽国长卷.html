@@ -963,6 +963,17 @@ body.font-lg .rc-yr, body.font-lg .rc-res, body.font-lg .rc-cli{font-size:11px;}
 /* 悬浮提示补充：立邑 / 山地提示 + 年表（roadmap）的 to-be 兼容 */
 #tip .t-hint{color:var(--gold2);font-size:11px;}
 
+/* 史录 · 编年：分类筛选 */
+.chron-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;}
+.chron-tab{
+  background:#12231d;border:1px solid var(--line2);color:var(--muted);font-size:11.5px;padding:4px 11px;
+  border-radius:12px;cursor:pointer;letter-spacing:.04em;font-family:var(--sans);transition:all .13s;line-height:1.5;
+}
+.chron-tab em{font-style:normal;color:var(--dim);margin-left:4px;font-size:10px;}
+.chron-tab:hover{border-color:var(--gold);color:var(--gold2);}
+.chron-tab.on{border-color:var(--gold);color:var(--gold2);background:rgba(217,164,65,.13);}
+.chron-tab.on em{color:var(--gold2);}
+
 </style>
 </head>
 <body>
@@ -4373,7 +4384,7 @@ body.font-lg .rc-yr, body.font-lg .rc-res, body.font-lg .rc-cli{font-size:11px;}
             <li><em>看地图</em>：按住地图拖动平移，滚轮缩放（以鼠标所在处为锚）；键盘 <span class="kbd">+</span> / <span class="kbd">−</span> 缩放、<span class="kbd">0</span> 看全图；右下 <span class="kbd">＋</span> <span class="kbd">－</span> <span class="kbd">全</span> 按钮亦可；缩略图显示全图、迷雾与当前视野框，点击或拖动即跳转视角。</li>
             <li><em>四层视图</em>：左上「地貌 / 水险 / 文录 / 圩迹」。「水险」层色带<em>拉伸至 0–50%</em>（0 / 10% / 20% / 30% / 40% / 50%+ 刻度），五成以上一律深红；图例并实时显示当前蓄洪损失与洪水放大倍数。</li>
             <li><em>图例可折叠</em>：地图右上「图例 ▾」点一下便收成小小的「图例 ▸」，把地图让出来；收展状态自动记住。</li>
-            <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；年份下的「<em>年表</em>」小标可点开长卷年表；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」有 <em>长卷年表 / 开卷指引 / 字号（标准·大号）/ 音效（关·开）/ 江流微动（开·关）</em>；底栏「史录」查看全卷编年。</li>
+            <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；年份下的「<em>年表</em>」小标可点开长卷年表；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」有 <em>长卷年表 / 开卷指引 / 字号（标准·大号）/ 音效（关·开）/ 江流微动（开·关）</em>；底栏「史录」查看全卷编年（可按 史事 / 灾伤 / 吉事 / 时代 / 纪事 筛选，标签上带条数）。</li>
             <li><em>按键</em>：<span class="kbd">1</span>–<span class="kbd">4</span> 切 地貌 / 水险 / 文录 / 圩迹；<span class="kbd">H</span> 或 <span class="kbd">?</span> 开玩法；<span class="kbd">Enter</span> 演进 / 弹窗默认钮（余力确认框默认「再想想」）；<span class="kbd">Esc</span> 关闭帮助、确认、编年、城邑、存档；<span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销上一步；<span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> 缩放与全图。窄屏（手机）时侧栏改为底部抽屉，点把手可收起 / 展开。</li>
           </ul>
         </section>
@@ -4485,16 +4496,35 @@ body.font-lg .rc-yr, body.font-lg .rc-res, body.font-lg .rc-cli{font-size:11px;}
     if (!G) return;
     const logs = G.log || [];
     const clsOf = k => k === 'bad' ? 'bad' : k === 'good' ? 'good' : k === 'event' ? 'event' : k === 'era' ? 'era' : k === 'act' ? 'act' : 'info';
-    const rows = logs.map(l => `<div class="chron-row ${clsOf(l.kind)}"><span class="chron-x">${l.text}</span></div>`).join('');
+    // 分类筛选：史事 / 灾伤 / 吉事 / 时代 / 纪事（政务与杂记）
+    const FILTERS = [['all', '全部', () => true], ['event', '史事', k => k === 'event'], ['bad', '灾伤', k => k === 'bad'], ['good', '吉事', k => k === 'good'], ['era', '时代', k => k === 'era'], ['other', '纪事', k => k === 'act' || k === 'info']];
+    const tabs = FILTERS.map(([id, name, fn]) => `<button type="button" class="chron-tab${id === 'all' ? ' on' : ''}" data-ck="${id}">${name}<em>${logs.filter(l => fn(l.kind)).length}</em></button>`).join('');
+    const rows = logs.map(l => `<div class="chron-row ${clsOf(l.kind)}" data-ck="${l.kind}"><span class="chron-x">${l.text}</span></div>`).join('');
     openModal(`
       <div class="modal chronicle">
         <div class="m-kicker">史 录 · 编 年</div>
         <h2 class="m-title">全卷编年</h2>
         <div class="chron-sub">共 ${logs.length} 条 · 最新在下 · 欲导出全文可至终卷《流域志》</div>
+        <div class="chron-tabs" id="chronTabs">${tabs}</div>
         <div class="chron-scroll" id="chronScroll">${rows || '<div class="note">尚无记事。</div>'}</div>
         <div class="m-actions"><button class="btn-ghost2" id="chronicleClose">关闭</button></div>
       </div>`);
     const sc = $('#chronScroll'); if (sc) sc.scrollTop = sc.scrollHeight;
+    const matching = id => {
+      if (id === 'all') return () => true;
+      if (id === 'other') return k => k === 'act' || k === 'info';
+      return k => k === id;
+    };
+    document.querySelectorAll('.chron-tab').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.ck, fn = matching(id);
+      document.querySelectorAll('.chron-tab').forEach(x => x.classList.toggle('on', x === b));
+      document.querySelectorAll('#chronScroll .chron-row').forEach(r => { r.style.display = fn(r.dataset.ck) ? '' : 'none'; });
+      const names = { all: '全部', event: '史事', bad: '灾伤', good: '吉事', era: '时代', other: '纪事' };
+      const n = logs.filter(l => fn(l.kind)).length;
+      const sub = document.querySelector('.modal.chronicle .chron-sub');
+      if (sub) sub.textContent = id === 'all' ? `共 ${logs.length} 条 · 最新在下 · 欲导出全文可至终卷《流域志》` : `筛「${names[id]}」：${n} 条 / 共 ${logs.length} 条 · 最新在下`;
+      if (sc) sc.scrollTop = sc.scrollHeight;
+    }));
     $('#chronicleClose').addEventListener('click', closeModal);
   }
 
