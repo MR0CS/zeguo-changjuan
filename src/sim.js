@@ -954,6 +954,9 @@
     const opt = ev.options[optIdx];
     if (!opt) return { ok: false, msg: '无此选择' };
     opt.apply(state);
+    // 记下历次抉择（metrics 随存档 / 历代长卷保存，供「本卷之政」与「史事抉择录」回看）
+    const m = state.metrics || (state.metrics = {});
+    (m.events = m.events || []).push({ t: ev.turn, id: ev.id, title: ev.title, opt: optIdx, label: opt.label, effect: opt.effect });
     pushLog(state, 'event', `${ev.title} · ${opt.label}：${opt.msg}`);
     bump(state);
     state.gpMax = gpMaxOf(state);

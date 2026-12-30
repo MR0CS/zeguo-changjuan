@@ -1378,7 +1378,22 @@
     const A = S.REGION_ACTIONS[id];
     const c = S.canRegionAct(G, regId, id);
     const tip = `${A.desc}${c.ok ? '' : '\n不可行：' + c.reason}`;
-    return `<button class="regbtn" data-regact="${id}" data-reg="${regId}" ${c.ok ? '' : 'disabled'} title="${tip}"><b>${A.label} · ${A.cost} 力</b>${c.ok ? '' : `<small>${c.reason}</small>`}</button>`;
+    // 可行时直接写收益：岁修后堤均多少、堵几处决口；调查后堤耗减多少、文录 +1
+    let small = c.reason, cls = '';
+    if (c.ok) {
+      cls = ' class="rb-hint"';
+      if (id === 'maintain') {
+        const ds = G.tiles.filter(t => t.region === regId && (t.dike > 0 || t.breached));
+        const br = ds.filter(t => t.breached).length;
+        const avg0 = ds.reduce((a, t) => a + t.dike, 0) / ds.length;
+        const avg1 = ds.reduce((a, t) => a + (t.breached ? Math.max(t.dike, 42) : Math.min(100, t.dike + 26)), 0) / ds.length;
+        small = `堤均 ${Math.round(avg0)} → ${Math.round(avg1)}${br ? ` · 堵复 ${br} 处决口` : ''}`;
+      } else {
+        const lv = G.regions[regId].survey;
+        small = lv === 0 ? '辨土性 · 堤耗 −16% · 文录 +1' : '精查 · 堤耗 −16%（共 −32%）· 文录 +1';
+      }
+    }
+    return `<button class="regbtn" data-regact="${id}" data-reg="${regId}" ${c.ok ? '' : 'disabled'} title="${tip}"><b>${A.label} · ${A.cost} 力</b><small${c.ok ? cls : ''}>${small}</small></button>`;
   }
 
   function buildTileSide(t) {
@@ -1511,6 +1526,27 @@
       </div>`;
   }
 
+  // 本卷之政：起源之利、历次史事抉择、江湖形势（洪险修正）与仍在生效的短期庇佑
+  function policyHtml() {
+    if (!G) return '';
+    const evs = ((G.metrics && G.metrics.events) || []);
+    const rows = [];
+    rows.push(`<div class="pb-row"><b>起源</b><span>${G.origin.name} · ${G.origin.bonus}</span></div>`);
+    evs.forEach(e => { const tt = e.title.replace(/？$/, ''); rows.push(`<div class="pb-row"><b>${tt}</b><span>${e.label === tt ? '已行此策' : e.label}</span></div>`); });
+    const fr = G.floodReg || [1, 1, 1, 1, 1];
+    const mods = [];
+    for (let r = 0; r < 5; r++) if (Math.abs(fr[r] - 1) > 0.005) mods.push(`${S.REGIONS[r].short} ×${fr[r].toFixed(2)}`);
+    if (mods.length) rows.push(`<div class="pb-row pb-flood"><b>江湖形势</b><span>洪险修正：${mods.join(' · ')}</span></div>`);
+    const b = G.buffs || {};
+    const bl = [];
+    if (b.paddyShield > 0) bl.push(`水田抗旱（旱损 −50%）余 ${b.paddyShield} 幕`);
+    if (b.forage > 0) bl.push(`渔采 +30% 余 ${b.forage} 幕`);
+    if (b.mortShield > 0) bl.push(`灾伤减半 余 ${b.mortShield} 幕`);
+    if (bl.length) rows.push(`<div class="pb-row pb-buff"><b>在效</b><span>${bl.join(' · ')}</span></div>`);
+    if (!evs.length && !mods.length && !bl.length) rows.splice(1, 0, '<div class="pb-row pb-dim"><span>尚未逢史事抉择。</span></div>');
+    return `<div class="policy-box"><div class="pb-h">本 卷 之 政</div>${rows.join('')}</div>`;
+  }
+
   function buildOverviewSide() {
     const stats = S.regionStats(G);
     const rows = stats.map(s => {
@@ -1526,6 +1562,7 @@
       <div class="side-kicker">流 域 总 览</div>
       <div class="overview-intro">点选已探明的地片，可查看其岁入、三险与可行之策。未选地片时，可在此督导各区「岁修」与「考古调查」（调查须本区已有聚落）。</div>
       ${nextTurnPreview()}
+      ${policyHtml()}
       <div class="sec"><div class="sec-h">五 区 大 势</div>${rows}</div>
       <div class="tips">
         <b>治理要诀</b><br>
@@ -2086,14 +2123,15 @@
     const gotIds = medals.filter(x => x.got).map(x => x.id);
     // 历代长卷：合卷即记一笔（同一结果只记一次；回退最后一幕会撤去此笔）
     const recsBefore = loadRecords();
-    const sig = [G.seed, G.originId, f.overall, f.title, Math.round(f.pop), gotMedals].join('|');
+    const evList = ((G.metrics && G.metrics.events) || []).map(e => ({ t: e.t, id: e.id, title: e.title, label: e.label }));
+    const sig = [G.seed, G.originId, f.overall, f.title, Math.round(f.pop), gotMedals, evList.map(e => e.label).join(',')].join('|');
     const lastRec = recsBefore[recsBefore.length - 1];
     let recs = recsBefore;
     if (!lastRec || lastRec.sig !== sig) {
       recs = recsBefore.concat([{
         sig, d: new Date().toISOString(), origin: G.originId, originName: G.origin.name,
         title: f.title, grade: f.grade, overall: f.overall, pop: +f.pop.toFixed(1),
-        medals: gotMedals, medalIds: gotIds
+        medals: gotMedals, medalIds: gotIds, choices: evList
       }]);
       saveRecords(recs);
     }
@@ -2169,6 +2207,8 @@
     const ms = f.medals || [];
     lines.push(`勋记：${ms.filter(x => x.got).map(x => x.name).join('、') || '无'}（${ms.filter(x => x.got).length} / ${ms.length}）`);
     lines.push(`诸邑：${G.tiles.filter(t => t.settle > 0).map(t => `${t.sname || S.tileLabel(t)}（${'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2))} 级）`).join('、') || '无'}`);
+    const evCh = ((G.metrics && G.metrics.events) || []);
+    if (evCh.length) lines.push(`抉择：${evCh.map(e => `${e.title.replace(/？$/, '')}→${e.label}`).join('；')}`);
     const recs0 = loadRecords();
     const bb0 = recs0.reduce((a, r) => (!a || r.overall > a.overall) ? r : a, null);
     if (recs0.length) lines.push(`历代：已合卷 ${recs0.length} 卷${bb0 ? `；最佳 ${bb0.grade} ${bb0.overall} 分「${bb0.title}」` : ''}。`);
@@ -2240,6 +2280,7 @@
             <li><em>看地图</em>：按住地图拖动平移，滚轮缩放（以鼠标所在处为锚）；键盘 <span class="kbd">+</span> / <span class="kbd">−</span> 缩放、<span class="kbd">0</span> 看全图；右下 <span class="kbd">＋</span> <span class="kbd">－</span> <span class="kbd">全</span> 按钮亦可；缩略图显示全图、迷雾与当前视野框，点击或拖动即跳转视角。</li>
             <li><em>四层视图</em>：左上「地貌 / 水险 / 文录 / 圩迹」。「水险」层色带<em>拉伸至 0–50%</em>（0 / 10% / 20% / 30% / 40% / 50%+ 刻度），五成以上一律深红；图例并实时显示当前蓄洪损失与洪水放大倍数。</li>
             <li><em>图例可折叠</em>：地图右上「图例 ▾」点一下便收成小小的「图例 ▸」，把地图让出来；收展状态自动记住。</li>
+            <li><em>本卷之政</em>：未选地片时，总览侧栏的「本卷之政」列出起源之利、历次史事抉择、江湖形势（如「舍南保北」后江汉 ×0.55 · 洞庭 ×1.55）与仍在生效的短期庇佑（余 N 幕）；只列已发生之事，不剧透未逢的史事。</li>
             <li><em>顶栏与底栏</em>：顶栏四项数据与「游戏目标？」悬停（或 Tab 聚焦、轻点）读明细；年份下的「<em>年表</em>」小标可点开长卷年表；「城邑」列出诸邑并跳到该处；「存档」有三处手动槽并可导出 / 导入存档文件；「更多 ▾」有 <em>长卷年表 / 开卷指引 / 字号（标准·大号）/ 音效（关·开）/ 江流微动（开·关）</em>；底栏「史录」查看全卷编年（可按 史事 / 灾伤 / 吉事 / 时代 / 纪事 筛选，标签上带条数）。</li>
             <li><em>按键</em>：<span class="kbd">1</span>–<span class="kbd">4</span> 切 地貌 / 水险 / 文录 / 圩迹；<span class="kbd">H</span> 或 <span class="kbd">?</span> 开玩法；<span class="kbd">Enter</span> 演进 / 弹窗默认钮（余力确认框默认「再想想」）；<span class="kbd">Esc</span> 关闭帮助、确认、编年、城邑、存档；<span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销上一步；<span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> 缩放与全图。窄屏（手机）时侧栏改为底部抽屉，点把手可收起 / 展开。</li>
           </ul>
@@ -2265,6 +2306,7 @@
             <li><em>岁入</em> = 潜力 ×（1 − 常年损减）。三险条分别表示洪水、内涝、干旱所造成的期望损失比例，已计入堤防之护：堤防 55 约御洪 −44%，堤 100 约 −80%；侧栏「堤防」一行会写明当前御洪之效。</li>
             <li><em>余粮率</em> = 岁入 ÷ 口粮所需（每万人每回合耗粮 0.12）。余粮率长期低于 100%，人口便会因饥馑而减。</li>
             <li><em>治理力</em> 每回合回满，不累积；聚落每级 +0.35（至多计 10 级，+3.5 封顶），调查每级 +0.2。考古调查每级仅耗 <em>1 力</em>——若有 1 点余力，正好去做调查；但须本区已有聚落，且五区皆有邑、皆精查，文录方得满分。</li>
+            <li><em>岁修 / 调查 的读数</em>：「岁修」按钮会写「堤均 62 → 88 · 堵复 1 处决口」（按本区堤防折算到岁修之后）；「考古调查」写「辨土性 · 堤耗 −16% · 文录 +1」或「精查 · 堤耗 −16%（共 −32%）· 文录 +1」——点之前就知道换来什么。</li>
           </ul>
         </section>
         <section class="help-sec" id="hsec-chains">
@@ -2666,12 +2708,31 @@
         <span class="rec-main"><b>${r.title}</b><em>${r.originName || ''} · 综合 ${r.overall} 分 · 人口 ${Number(r.pop || 0).toFixed(0)} 万 · 勋记 ${r.medals || 0} / 8</em></span>
         <span class="rec-date">第 ${recs.length - i} 卷<br>${dateTag(r.d)}</span>
       </div>`).join('');
+    // 历卷综合分小柱（旧 → 新，满分 100）
+    const chrono = recs.slice().reverse();
+    const bMax = Math.max(40, best ? best.overall : 40);
+    const barH = v => Math.round(Math.max(8, Math.min(100, (v || 0) / bMax * 100)));
+    const trendHtml = chrono.length >= 2 ? `<div class="rec-trend-wrap"><div class="rt-h">历卷综合分走势<em>旧 → 新 · 柱高按最高卷归一 · 共 ${chrono.length} 卷</em></div><div class="rec-trend">${chrono.map((r, i) => `<span class="rt-bar g-${r.grade}" style="height:${barH(r.overall)}%" title="第 ${i + 1} 卷 · ${r.grade} ${r.overall} 分「${r.title.split(' · ')[0]}」"></span>`).join('')}</div></div>` : '';
+    // 史事抉择录：把历卷的抉择汇总——看看自己偏走哪条路
+    const byEv = {};
+    recs.forEach(r => (r.choices || []).forEach(c => {
+      if (!byEv[c.id]) byEv[c.id] = { t: c.t || 0, title: c.title, counts: {} };
+      byEv[c.id].counts[c.label] = (byEv[c.id].counts[c.label] || 0) + 1;
+    }));
+    const evIds = Object.keys(byEv).sort((a, b) => byEv[a].t - byEv[b].t);
+    const choiceHtml = evIds.length ? `<div class="rec-choices"><div class="rt-h">史 事 抉 择 录<em>合计 ${recs.filter(r => (r.choices || []).length).length} 卷有记</em></div>${evIds.map(id => {
+      const e = byEv[id];
+      const opts = Object.keys(e.counts).map(l => `<span>${l === e.title.replace(/？$/, '') ? '循此策' : l} <b>×${e.counts[l]}</b></span>`).join('');
+      return `<div class="rc2-row"><b>${e.title.replace(/？$/, '')}</b><span class="rc2-opts">${opts}</span></div>`;
+    }).join('')}</div>` : '';
     openModal(`
       <div class="modal records">
         <div class="m-kicker">历 代 长 卷</div>
         <h2 class="m-title">已合卷 ${recs.length} 卷</h2>
         <div class="rec-sub">最佳：${best ? `${best.grade} ${best.overall} 分「${best.title}」` : '—'} · 品题已集 ${Math.min(galleryN, ENDING_LIST.length)} / ${ENDING_LIST.length} · 勋记已集 ${union.size} / 8</div>
+        ${trendHtml}
         <div class="rec-list">${rows || '<div class="note">尚无合卷记录。走完三十幕、看完终卷，此处便会记下一笔。</div>'}</div>
+        ${choiceHtml}
         <div class="m-actions"><button class="btn-ghost2" id="recordsClose">关闭</button></div>
       </div>`, 'over-start');
     $('#recordsClose').addEventListener('click', closeModal);
