@@ -36,7 +36,11 @@ const git = (cmd) => execSync(cmd, { cwd: __dirname, encoding: 'utf8' });
   const entries = [];
   for (const name of names) {
     const full = path.join(__dirname, name);
-    if (!fs.existsSync(full)) throw new Error('missing file ' + name);
+    if (!fs.existsSync(full)) {
+      // 删除的文件：tree 里以 sha: null 表示移除
+      entries.push({ path: name, mode: '100644', type: 'blob', sha: null });
+      continue;
+    }
     const buf = fs.readFileSync(full);
     const blob = await gh('POST', `${API}/git/blobs`, { content: buf.toString('base64'), encoding: 'base64' });
     entries.push({ path: name, mode: modeMap[name] || '100644', type: 'blob', sha: blob.sha });
