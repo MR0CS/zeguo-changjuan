@@ -5,3 +5,4 @@ site/
 Thumbs.db
 
 *.miora
+.tmp_*
