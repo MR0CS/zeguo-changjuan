@@ -1,14 +1,14 @@
 {
   "name": "yangtze-basin",
   "version": "1.0.0",
-  "description": "",
+  "description": "泽国长卷：长江中下游万年水土经营的回合制策略游戏（单文件 HTML5 · 432 格 · 三十幕 · 九幕史事）",
   "main": "build.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "Siyang Dai",
+  "license": "MIT",
   "dependencies": {
     "playwright-core": "^1.66.1"
   }
