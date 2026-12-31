@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2;
   const RAD = Math.PI / 180;
 
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '1.0.1';
   const SHARE_URL = 'https://zeguo-changjuan.app.workbuddy.host/?sharecode=PGWXUGOPF3';
   const cvs = $('#map');
   const ctx = cvs.getContext('2d');
@@ -1464,15 +1464,20 @@
           : `岁入 = 潜力 ${f2(a.pot)} ×（1 − 常年损减 ${pct(a.h)}）。已计入堤防之护；流域蓄洪 ${a.storage.toFixed(1)}，洪水放大 ×${a.floodAmp.toFixed(2)}。`}</div>
         ${dikeLine}${storageLine}
       </div>`;
+    // 地片常情以一行平文带过（地形 / 辖域 / 聚落 / 陂塘 / 堤防）；
+    // 标签（chip）只留给异常状态——决口、将溃、新没入湖
     const snameShown = t.settle > 0 && !!t.sname;
-    const chips = [];
-    chips.push(`<span class="chip">${isRiver ? waterName(t) : S.TERRAIN_NAMES[t.terrain]}</span>`);
-    if (!isRiver) chips.push(owned ? '<span class="chip gold">聚落辖域</span>' : '<span class="chip blue">辖域之外</span>');
-    if (t.settle > 0 && !(t.sname && snameShown)) chips.push(`<span class="chip gold">聚落 ${'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2))} 级</span>`);
-    if (t.pond) chips.push('<span class="chip blue">陂塘</span>');
-    if (t.dike > 0) chips.push(`<span class="chip gold">堤防 ${Math.round(t.dike)}</span>`);
-    if (t.breached) chips.push('<span class="chip red">决口待堵</span>');
-    if (t.expanded) chips.push('<span class="chip blue">新没入湖</span>');
+    const metaParts = [];
+    metaParts.push(isRiver ? waterName(t) : S.TERRAIN_NAMES[t.terrain]);
+    if (!isRiver) metaParts.push(owned ? '聚落辖域' : '辖域之外');
+    if (t.settle > 0 && !snameShown) metaParts.push(`聚落 ${'ⅠⅡⅢ'.charAt(clamp(t.settle - 1, 0, 2))} 级`);
+    if (t.pond) metaParts.push('陂塘');
+    if (t.dike > 0 && !t.breached) metaParts.push(`堤防 ${Math.round(t.dike)}`);
+    const tileMeta = `<div class="tile-meta">${metaParts.join(' · ')}</div>`;
+    const exChips = [];
+    if (t.breached) exChips.push('<span class="chip red">决口待堵</span>');
+    else if (t.dike > 0 && t.dike < 30) exChips.push('<span class="chip red">将溃</span>');
+    if (t.expanded) exChips.push('<span class="chip">新没入湖</span>');
 
     const traitHtml = isRiver
       ? '大江奔流，无土性可辨。'
@@ -1515,7 +1520,7 @@
         <button class="x-btn" data-unselect title="返回流域总览">✕</button>
       </div>
       <div class="yield-line"><span class="yv">${f2(a.y)}</span><span class="yp">${isRiver ? '渔利 / 岁' : `粮 / 岁　潜力 ${f2(a.pot)}`}</span></div>
-      <div class="chips">${chips.join('')}</div>
+      ${tileMeta}${exChips.length ? `<div class="chips">${exChips.join('')}</div>` : ''}
       ${riskRows}
       <div class="sec">
         <div class="sec-h">隐 伏 土 性</div>
@@ -1579,7 +1584,7 @@
     }).join('');
     return `
       <div class="side-kicker">流 域 总 览</div>
-      <div class="overview-intro">点选已探明的地片，可查看其岁入、三险与可行之策。未选地片时，可在此督导各区「岁修」与「考古调查」（调查须本区已有聚落）。</div>
+      <div class="overview-intro">点选已探明地片，查看岁入、三险与可行之策；未选地片时，可在此督导各区「岁修」与「考古调查」。</div>
       ${nextTurnPreview()}
       ${policyHtml()}
       <div class="sec"><div class="sec-h">五 区 大 势</div>${rows}</div>
@@ -1631,7 +1636,7 @@
     const undoHtml = (!G.ended && undoParts.length) ? `<div class="undo-bar">${undoParts.join('')}</div>` : '';
     const min = document.body.classList.contains('sheet-min');
     const handle = `<button id="sideHandle" type="button" title="展开 / 收起地片面版"><i></i><span>${min ? '展开地片与行动 ▴' : '收起地片面版 ▾'}</span></button>`;
-    side.innerHTML = handle + '<div class="side-body">' + firstStepsHtml() + undoHtml + ((sel < 0 || !G.tiles[sel]) ? buildOverviewSide() : buildTileSide(G.tiles[sel])) + '</div>';
+    side.innerHTML = handle + '<div class="side-body">' + firstStepsHtml() + ((sel < 0 || !G.tiles[sel]) ? buildOverviewSide() : buildTileSide(G.tiles[sel])) + undoHtml + '</div>';
     side.scrollTop = keepScroll;
     sideShownSel = sel;
   }
@@ -1837,7 +1842,7 @@
       </div>`;
     } else if (layer === 'mod') {
       body = `<div class="lg-row"><span>改造强度</span><span class="grad" style="background:${gradCss(MOD_STOPS)}"></span><span>原野 → 圩田</span></div>
-        <div class="lg-note">人类改造之迹：田亩、堤防、陂塘、聚落与圩田层层累加。改造愈深，人与水之牵绊愈紧。</div>`;
+        <div class="lg-note">田亩、堤防、陂塘、聚落与圩田层层累加。</div>`;
     } else {
       body = `<div class="lg-row"><span class="sw"><i style="background:#1a2c2a"></i>未查</span><span class="sw"><i style="background:#2f5e54"></i>普查</span><span class="sw"><i style="background:#6aa894"></i>精查</span><span class="sw"><i style="background:#0a1410;border-color:#f0c56d"></i>淤 黏 泥</span></div>
         <div class="lg-note">「考古调查」一级可辨隐伏土性：<em>淤</em> 古河道淤沙（+15% 岁入）、<em>黏</em> 黏重低洼（涝 +20%）、<em>泥</em> 泥炭洼地（旱 −20%），并各减堤防失修 16%（两级共 32%）。</div>`;
@@ -2379,7 +2384,7 @@
             <li><em>回退与编年</em>：尚有治理力未用就点「演进」会先请你确认；结算弹窗与侧栏可「回退上幕」（本幕尚未行动时有效，终卷亦可回退最后一幕）；底栏「史录」查编年；顶栏「城邑」列出诸邑。</li>
             <li><em>天时与年表</em>：总览顶部的「天时预告」写明本幕洪 / 旱压力（轻 · 中 · 重），并预告演进后的下一幕天时与将逢的史事；「仍要演进」确认框里也附同一句。点年份下的「<em>年表</em>」小标或「更多 ▾ → 长卷年表」，可看三十幕的六时代、每幕天时、◆ 史事与已往结算（余粮率 · 人口），「今」金框即当前幕。</li>
             <li><em>天时小记</em>：除九幕史事之外，寻常之幕约有一半会逢一件小小的天时人事——如「时雨知节」「江鱼大上」「秋雨连绵」「寒露早至」「江汛早至」「春旱少雨」。它们只动<em>本幕</em>的岁入或灾情轻重（多不过一成上下），结算卡与编年「纪事」里可见；正负相抵，不偏长局。</li>
-            <li><em>历代长卷</em>　每合一卷，终卷末尾便记下一笔（品题、等第、综合、人口与所得勋记，存于本机，至多 30 卷）：「历代长卷」条列出近六卷并标出本卷，下方写「较上一卷 ±N 分」与历史最佳。封面可点「历代长卷 · 已合卷 N 卷」看全部记录；勋章未得者会写「往卷已得」或还差几步。回退最后一幕后重打，那一笔会随之撤去、重记。历代长卷里每卷旁有「抉择」钮，点开可回看该卷逐次史事所作的选择、效果与结果句。</li>
+            <li><em>历代长卷</em>　每合一卷，终卷末尾便记下一笔（品题、等第、综合、人口与所得勋记，存于本机，至多 30 卷）：「历代长卷」条列出近六卷并标出本卷，下方写「较上一卷 ±N 分」与历史最佳。封面可点「历代长卷 · 已合卷 N 卷」看全部记录；勋章未得者会写「往卷已得」或还差几步。回退最后一幕后重打，那一笔会随之撤去、重记。历代长卷里点任一卷即可在该行下展开该卷的抉择回响——逐次史事所作的选择、效果与结果句，再点收起。</li>
             <li><em>开卷指引</em>　每启新卷，落笔之后会先弹出「开卷指引」：一屏写明<em>目标</em>（三维计分、等第、六种品题）与<em>四步操作</em>（点地片 / 花治理力 / 看余粮 / 演进），并点出本卷立邑之地。按 <span class="kbd">Enter</span> 或「开始经营」即可开打，关闭后「起步三事」与「演进」各闪两下金边。勾选「以后开卷不再自动弹出」可免去，随时在「更多 ▾ → 开卷指引」重看。</li>
             <li><em>起步清单</em>：头三幕侧栏上方有一张「起步三事」小清单——垦一块田、做一次调查、演进到下一幕；做完一项勾一项，三项皆成即自动消失，也可点「收起」。</li>
           </ul>
@@ -2664,7 +2669,7 @@
           <div class="is-item"><i>3</i><div><b>看余粮</b>　顶栏「余粮」带「预」字＝本幕<b>预计</b>余粮率，随行动即时变；低于 97% 底栏会报警。悬停顶栏四项与「游戏目标？」可读明细。</div></div>
           <div class="is-item"><i>4</i><div><b>演进</b>　点底栏「演进 · 下一幕」或按 <b>Enter</b> 结算岁入与天时；余力未用会先问一句，误点可「回退此幕」。</div></div>
         </div>
-        <div class="intro-here"><b>此刻</b>　先民已在 <b>${where}</b> 立邑：金线以内 <b>${ringN} 格</b>可开垦；视野边缘的荒地可「立邑」（3 力）拓土。侧栏上方的「<b>起步三事</b>」会带你走完头三幕；年份下的「<b>年表</b>」可查三十幕的天时、史事与已往。</div>
+        <div class="intro-here"><b>此刻</b>　先民已在 <b>${where}</b> 立邑：金线以内 <b>${ringN} 格</b>可开垦；视野边缘的荒地可「立邑」（3 力）拓土。</div>
         <div class="intro-foot">
           <label class="intro-never"><input type="checkbox" id="introNever"${introOff ? ' checked' : ''}><span class="nv-long">以后开卷不再自动弹出（可在「更多 ▾ → 开卷指引」重看）</span><span class="nv-short">以后开卷不再自动弹出</span></label>
           <div class="m-actions">
@@ -2785,25 +2790,17 @@
   // 历代长卷：全部合卷记录（最新在上）；可从终卷打开，关窗后回调重开终卷
   let recordsBack = null;
   function closeRecords() { const cb = recordsBack; recordsBack = null; closeModal(); if (cb) cb(); }
-  let recEchoBack = null;
-  // 某卷的抉择回响：回看该卷逐次史事的选择、效果与结果句
-  function showRecEcho(r, rank) {
+  // 某卷的抉择回响：不另开弹窗，在历代长卷的行下就地展开（再点收起）
+  function recDetailHtml(r, i) {
     const list = r.choices || [];
     const items = list.map(c => {
       const tt = String(c.title || '').replace(/？$/, '');
       const eb = c.msg || c.effect || '';
       return '<div class="ei-row"><b>' + tt + '</b><span>' + (c.label === tt ? '已行此策' : (c.label || '')) + '</span>' + (eb ? '<em>' + eb + '</em>' : '') + '</div>';
     }).join('');
-    recEchoBack = () => { const cb = recordsBack; recEchoBack = null; showRecords(cb || undefined); };
-    openModal(
-      '<div class="modal echo rec-echo">' +
-        '<div class="m-kicker">抉 择 回 响 · 第 ' + rank + ' 卷</div>' +
-        '<h2 class="m-title">' + (r.title || '').split(' · ')[0] + '</h2>' +
-        '<div class="echo-year">' + (r.originName || '') + ' · ' + r.grade + ' ' + r.overall + ' 分 · 人口 ' + Number(r.pop || 0).toFixed(0) + ' 万 · 合卷 ' + dateTag(r.d) + '</div>' +
-        '<div class="echo-list">' + (items || '<div class="note">此卷未留下抉择之记。</div>') + '</div>' +
-        '<div class="m-actions"><button class="btn-ghost2" id="echoClose">关闭</button></div>' +
-      '</div>', 'over-start');
-    $('#echoClose').addEventListener('click', () => { if (recEchoBack) recEchoBack(); else closeModal(); });
+    return '<div class="rec-detail" data-recdetail="' + i + '" hidden>' +
+      '<div class="rd-h">本 卷 抉 择<em>' + (list.length ? list.length + ' 次史事 · 点行收起' : '') + '</em></div>' +
+      (items || '<div class="note">此卷未留下抉择之记。</div>') + '</div>';
   }
   function showRecords(onBack) {
     recordsBack = typeof onBack === 'function' ? onBack : null;
@@ -2814,12 +2811,13 @@
     let galleryN = 0; try { galleryN = loadGallery().length; } catch (e) { /* 忽略 */ }
     const rows = recs.map((r, i) => {
       const chTxt = (r.choices || []).map(c => `${(c.title || '').replace(/？$/, '')}→${c.label}`).join('；');
-      return `<div class="rec-row${isBest(r) ? ' best' : ''}" title="${chTxt ? '本卷抉择：' + chTxt : r.title}">
+      // 整行即按钮（可点、可 Tab 聚焦、可 Enter 展开）；右端小三角 ▽ 表可展开
+      return `<button type="button" class="rec-row${isBest(r) ? ' best' : ''}" data-recho="${i}" aria-expanded="false" title="${chTxt ? '本卷抉择：' + chTxt : r.title}">
         <span class="rec-seal g-${r.grade}">${r.grade}</span>
         <span class="rec-main"><b>${r.title}${isBest(r) ? ' <i class="rec-best">◆ 最佳</i>' : ''}</b><em>${r.originName || ''} · 综合 ${r.overall} 分 · 人口 ${Number(r.pop || 0).toFixed(0)} 万 · 勋记 ${r.medals || 0} / 8</em></span>
         <span class="rec-date">第 ${recs.length - i} 卷<br>${dateTag(r.d)}</span>
-        <button type="button" class="rec-choice" data-recho="${i}" title="回看此卷在史事中的抉择与回响">抉择</button>
-      </div>`;
+        <i class="rec-caret" aria-hidden="true">▾</i>
+      </button>` + recDetailHtml(r, i);
     }).join('');
     // 历卷综合分小柱（旧 → 新，满分 100）
     const chrono = recs.slice().reverse();
@@ -2849,7 +2847,16 @@
         <div class="m-actions"><button class="btn-ghost2" id="recordsClose">关闭</button></div>
       </div>`, 'over-start');
     $('#recordsClose').addEventListener('click', closeRecords);
-    document.querySelectorAll('#recList [data-recho]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.recho; showRecEcho(recs[i], recs.length - i); }));
+    // 整行可点：展开 / 收起该卷的抉择回响（一次只开一卷）
+    const rowEls = [...document.querySelectorAll('#recList .rec-row')];
+    rowEls.forEach(b => b.addEventListener('click', () => {
+      const i = b.dataset.recho;
+      const d = document.querySelector('#recList [data-recdetail="' + i + '"]');
+      const wasOpen = b.getAttribute('aria-expanded') === 'true';
+      rowEls.forEach(x => x.setAttribute('aria-expanded', 'false'));
+      document.querySelectorAll('#recList .rec-detail').forEach(x => { x.hidden = true; });
+      if (!wasOpen && d) { b.setAttribute('aria-expanded', 'true'); d.hidden = false; }
+    }));
   }
 
   function showStart() {
@@ -2890,7 +2897,7 @@
         </div>
         ${sv ? `<div class="continue-row"><button class="btn-continue" id="btnContinue">继续上卷 · 第 ${Math.min(sv.st.turn + 1, S.TURNS.length)} 幕 · 人口 ${sv.st.pop.toFixed(0)} 万（${sv.st.origin.name}）</button></div>` : ''}
         <div class="start-slots"><div class="slot-row">${slotBtns}<button type="button" class="btn-slot" id="btnImportStart" title="从导出的存档文件续玩">导入存档文件…</button>${recsBtn}</div>${recsLine}</div>
-        <div class="start-note">核心机制：水文约束（洪 · 涝 · 旱） × 人类改造（田 · 堤 · 塘 · 圩） × 跨期反馈（蓄洪减少、堤防失修、聚落兴废）<br>每卷出生点随机 · 聚落辖域之内方可开垦 · 唯有聚落视野能揭开迷雾<br>18×24 共 432 格 · 长江与十条支流占格 · 两岸河滩沃土而多洪<br>拖动平移 · 滚轮缩放 · 右下缩略图看全图${legacyNote}</div>
+        <div class="start-note">每卷随机立邑 · 聚落辖域之内方可开垦 · 视野之外皆为迷雾<br>18×24 共 432 格 · 长江与十条支流占格 · 拖动平移 · 滚轮缩放 · 右下缩略图看全图${legacyNote}</div>
       </div>`;
     $('#start').classList.remove('hide');
     document.querySelectorAll('.origin').forEach(el => {
@@ -3058,7 +3065,6 @@
       if (e.key === 'Escape') {
         if (menu && !menu.hidden) { menu.hidden = true; return; }
         if (modalOpen) {
-          if (document.querySelector('.modal.rec-echo') && recEchoBack) { e.preventDefault(); recEchoBack(); return; }
           if (document.querySelector('.modal.records')) { e.preventDefault(); closeRecords(); return; }
           if (document.querySelector('.modal.help, .modal.confirm, .modal.chronicle, .modal.towns, .modal.saves, .modal.intro, .modal.roadmap, .modal.echo')) { e.preventDefault(); closeModal(); return; }
         }

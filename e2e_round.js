@@ -23,7 +23,7 @@ const path = require('path');
   const base = await page.evaluate(() => {
     const g = window.__ZEGUO__.state; const sp = g.tiles.find(t => t.settle > 0);
     return { sname: sp.sname, id: sp.id, title: (document.querySelector('.tile-title') || {}).innerText, sub: (document.querySelector('.tile-sub') || {}).innerText,
-      chips: [...document.querySelectorAll('.chips .chip')].map(x => x.innerText), log: g.log[0].text };
+      chips: [...document.querySelectorAll('.chips .chip')].map(x => x.innerText), meta: (document.querySelector('.tile-meta') || {}).innerText || '', log: g.log[0].text };
   });
   await page.evaluate(() => { const z = window.__ZEGUO__; z.focus(z.state.spawnId, 1.3); });
   await page.waitForTimeout(260);
@@ -32,7 +32,7 @@ const path = require('path');
   const tip = (await page.locator('#tip').innerText()).replace(/\s+/g, ' ');
   await page.mouse.move(620, 18); await page.waitForTimeout(200);
   await page.screenshot({ path: 'shots/221-settle-name.png' });
-  console.log('[1] name:', JSON.stringify({ introHasName: intro.here.indexOf(base.sname) >= 0, sname: base.sname, title: base.title, sub: base.sub, chips: base.chips, logHasName: base.log.indexOf(base.sname) >= 0, tip: tip.slice(0, 56) }));
+  console.log('[1] name:', JSON.stringify({ introHasName: intro.here.indexOf(base.sname) >= 0, sname: base.sname, title: base.title, sub: base.sub, meta: base.meta, chips: base.chips, logHasName: base.log.indexOf(base.sname) >= 0, tip: tip.slice(0, 56) }));
 
   // 2) 立邑得新名（并待撤销验证）
   const fp = await page.evaluate(() => {
@@ -64,7 +64,7 @@ const path = require('path');
   await page.mouse.click(dp.x, dp.y); await page.waitForTimeout(320);
   const dBefore = await page.evaluate(() => ({ line: (document.querySelector('.dike-line') || {}).innerText || '', sub: (document.querySelector('button.act[data-act="dike"] .sub') || {}).innerText || '' }));
   await page.locator('#side button.act[data-act="dike"]').click(); await page.waitForTimeout(420);
-  const dAfter = await page.evaluate(() => ({ line: (document.querySelector('.dike-line') || {}).innerText || '', chips: [...document.querySelectorAll('.chips .chip')].map(x => x.innerText), gp: window.__ZEGUO__.state.gp }));
+  const dAfter = await page.evaluate(() => ({ line: (document.querySelector('.dike-line') || {}).innerText || '', meta: (document.querySelector('.tile-meta') || {}).innerText || '', chips: [...document.querySelectorAll('.chips .chip')].map(x => x.innerText), gp: window.__ZEGUO__.state.gp }));
   await page.screenshot({ path: 'shots/222-dike-line.png' });
   console.log('[3] dike:', JSON.stringify({ before: dBefore, after: dAfter }));
 

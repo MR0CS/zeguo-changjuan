@@ -1,4 +1,4 @@
-/* e2e_v1.js：1.0 正式版回归 —— 版本徽标与旧存档提示 / 新史事（第 10 幕「海侵与稻乡」、第 23 幕「南渡之世」）/ 快捷键 C·T·S / 终卷「复制战绩」/ 历代长卷每卷「抉择」回响（Esc 逐层退回）/ 手机适配 */
+/* e2e_v1.js：正式版回归 —— 版本徽标与旧存档提示 / 新史事（第 10 幕「海侵与稻乡」、第 23 幕「南渡之世」）/ 快捷键 C·T·S / 终卷「复制战绩」/ 历代长卷整行可点、行内展开该卷抉择（不再弹第三层窗）/ 手机适配 */
 const { chromium } = require('playwright-core');
 const path = require('path');
 const Sim = require('./src/sim.js');
@@ -130,38 +130,43 @@ const Sim = require('./src/sim.js');
   console.log('[4] ending:', JSON.stringify(endInfo));
   console.log('    copied:', JSON.stringify({ text: copied.text.slice(0, 80), tail: copied.text.slice(-56), toast: copied.toast, btn: copied.btn, cls: copied.cls }));
 
-  // 6) 历代长卷 → 某卷「抉择」→ 抉择回响 → Esc 逐层退回
+  // 6) 历代长卷 → 点整行展开该卷抉择（行内展开，不再弹第三层窗）→ 再点收起 → Esc 回终卷
   await page.click('#btnEndRecords'); await page.waitForTimeout(320);
   const recList = await page.evaluate(() => ({
     modal: !!document.querySelector('.modal.records'),
     rows: document.querySelectorAll('.rec-row').length,
-    choices: document.querySelectorAll('.rec-row .rec-choice').length,
+    rowTag: document.querySelector('.rec-row') ? document.querySelector('.rec-row').tagName : '',
+    expanded0: document.querySelectorAll('.rec-row[aria-expanded="true"]').length,
+    openDetail0: document.querySelectorAll('#recList .rec-detail:not([hidden])').length,
     rowTitle: (document.querySelector('.rec-row') || {}).getAttribute ? document.querySelector('.rec-row').getAttribute('title') : ''
   }));
-  await page.click('.rec-row .rec-choice'); await page.waitForTimeout(320);
-  const recEcho = await page.evaluate(() => ({
-    modal: !!document.querySelector('.modal.rec-echo'),
-    kicker: ((document.querySelector('.modal.rec-echo .m-kicker') || {}).innerText || '').replace(/\s+/g, ' '),
-    title: (document.querySelector('.modal.rec-echo .m-title') || {}).innerText,
-    year: ((document.querySelector('.modal.rec-echo .echo-year') || {}).innerText || '').replace(/\s+/g, ' '),
-    rows: [...document.querySelectorAll('.modal.rec-echo .ei-row')].map(x => x.innerText.replace(/\s+/g, ' ')),
-    sw: (() => { const m = document.querySelector('.modal.rec-echo'); return m ? m.scrollWidth - m.clientWidth : null; })()
-  }));
+  await page.click('#recList .rec-row'); await page.waitForTimeout(320);
+  const recOpen = await page.evaluate(() => {
+    const d = document.querySelector('#recList .rec-detail:not([hidden])');
+    const m = document.querySelector('.modal.records');
+    return {
+      modalCount: document.querySelectorAll('.modal').length,
+      expanded: document.querySelectorAll('.rec-row[aria-expanded="true"]').length,
+      head: d ? d.querySelector('.rd-h').innerText.replace(/\s+/g, ' ') : '',
+      rows: d ? [...d.querySelectorAll('.ei-row')].map(x => x.innerText.replace(/\s+/g, ' ')) : [],
+      sw: m ? m.scrollWidth - m.clientWidth : null
+    };
+  });
   await page.screenshot({ path: 'shots/239-rec-echo.png' });
-  await page.keyboard.press('Escape'); await page.waitForTimeout(280);
-  const backToRecs = await page.evaluate(() => ({ recs: !!document.querySelector('.modal.records'), echo: !!document.querySelector('.modal.rec-echo') }));
+  await page.click('#recList .rec-row'); await page.waitForTimeout(240);
+  const recClosed = await page.evaluate(() => ({ openDetails: document.querySelectorAll('#recList .rec-detail:not([hidden])').length, expanded: document.querySelectorAll('.rec-row[aria-expanded="true"]').length }));
   await page.keyboard.press('Escape'); await page.waitForTimeout(380);
   const backToEnd = await page.evaluate(() => ({
     ending: !!document.querySelector('.modal.ending'), recs: !!document.querySelector('.modal.records'),
     recsLen: JSON.parse(localStorage.getItem('zeguo.changjuan.records.v1') || '[]').length,
     recItems: document.querySelectorAll('.end-records .rec-item').length
   }));
-  console.log('[5] records:', JSON.stringify(recList));
-  console.log('    rec-echo:', JSON.stringify({ modal: recEcho.modal, kicker: recEcho.kicker, title: recEcho.title, year: recEcho.year, rows: recEcho.rows.length, sw: recEcho.sw }));
-  console.log('    echo rows:', JSON.stringify(recEcho.rows));
-  console.log('    Esc → records:', JSON.stringify(backToRecs), '| Esc → ending:', JSON.stringify(backToEnd));
+  console.log('[5] records:', JSON.stringify({ modal: recList.modal, rows: recList.rows, rowTag: recList.rowTag, expanded0: recList.expanded0, openDetail0: recList.openDetail0 }));
+  console.log('    inline detail:', JSON.stringify({ modalCount: recOpen.modalCount, expanded: recOpen.expanded, head: recOpen.head, rows: recOpen.rows.length, sw: recOpen.sw }), '| collapsed:', JSON.stringify(recClosed));
+  console.log('    echo rows:', JSON.stringify(recOpen.rows));
+  console.log('    Esc → ending:', JSON.stringify(backToEnd));
 
-  // 7) 手机 390×844：封面版本徽标；历代长卷 + 某卷抉择弹窗适配
+  // 7) 手机 390×844：封面版本徽标；历代长卷 + 整行展开抉择适配
   const b2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const p2 = await b2.newPage();
   const errs2 = [];
@@ -181,13 +186,16 @@ const Sim = require('./src/sim.js');
   });
   await p2.screenshot({ path: 'shots/241-mobile-start-v1.png' });
   await p2.click('#btnRecords'); await p2.waitForTimeout(320);
-  const mRecs = await p2.evaluate(() => { const m = document.querySelector('.modal.records'); const r = m.getBoundingClientRect(); return { rows: document.querySelectorAll('.rec-row').length, choices: document.querySelectorAll('.rec-choice').length, fits: r.left >= 0 && r.right <= innerWidth, sw: m.scrollWidth - m.clientWidth }; });
-  await p2.click('.rec-row .rec-choice'); await p2.waitForTimeout(320);
-  const mEcho = await p2.evaluate(() => { const m = document.querySelector('.modal.rec-echo'); const r = m.getBoundingClientRect(); return { modal: !!m, rows: document.querySelectorAll('.modal.rec-echo .ei-row').length, fits: r.left >= 0 && r.right <= innerWidth, sw: m.scrollWidth - m.clientWidth, bottom: Math.round(r.bottom) <= innerHeight + 1 }; });
+  const mRecs = await p2.evaluate(() => { const m = document.querySelector('.modal.records'); const r = m.getBoundingClientRect(); return { rows: document.querySelectorAll('.rec-row').length, fits: r.left >= 0 && r.right <= innerWidth, sw: m.scrollWidth - m.clientWidth }; });
+  await p2.click('#recList .rec-row'); await p2.waitForTimeout(320);
+  const mOpen = await p2.evaluate(() => {
+    const m = document.querySelector('.modal.records'); const d = document.querySelector('#recList .rec-detail:not([hidden])'); const r = m.getBoundingClientRect();
+    return { expanded: document.querySelectorAll('.rec-row[aria-expanded="true"]').length, rows: d ? d.querySelectorAll('.ei-row').length : 0, fits: r.left >= 0 && r.right <= innerWidth, sw: m.scrollWidth - m.clientWidth };
+  });
   await p2.screenshot({ path: 'shots/242-mobile-rec-echo.png' });
-  await p2.keyboard.press('Escape'); await p2.waitForTimeout(220);
-  const mBack = await p2.evaluate(() => ({ recs: !!document.querySelector('.modal.records'), echo: !!document.querySelector('.modal.rec-echo') }));
-  console.log('[6] mobile:', JSON.stringify({ start: mStart, recs: mRecs, echo: mEcho, back: mBack }));
+  await p2.keyboard.press('Escape'); await p2.waitForTimeout(240);
+  const mBack = await p2.evaluate(() => ({ modal: document.querySelectorAll('.modal').length, recs: !!document.querySelector('.modal.records') }));
+  console.log('[6] mobile:', JSON.stringify({ start: mStart, recs: mRecs, open: mOpen, escCloses: mBack }));
   await b2.close();
 
   console.log('errors:', errors, '| mobile errors:', errs2);
